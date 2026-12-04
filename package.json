@@ -1,0 +1,12 @@
+{
+  "name": "chalkwise",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Chalkwise — calm, simple AI help for university professors (Next.js + FastAPI on Vercel).",
+  "scripts": {
+    "setup": "npm --prefix web install && python3 -m pip install -r requirements.txt",
+    "dev:web": "npm --prefix web run dev",
+    "dev:api": "cd api && python3 -m uvicorn index:app --reload --port 8000",
+    "build": "npm --prefix web run build"
+  }
+}
