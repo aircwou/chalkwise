@@ -36,7 +36,7 @@ Vercel ── vercel.json "services" ──┬── web  (web/)  every page
 ```
 
 - **No service-role key anywhere.** The Python service calls Supabase *as the signed-in professor*, so row-level security enforces ownership. Checked against Postgres 16: professors can't read or edit each other's materials, can't insert rows owned by someone else, and can't lower their usage count.
-- **Fallback chain:** `GEMINI_MODELS` in order, then `GROQ_MODELS` in order. Rate-limited, retired, slow, or badly shaped answers move on to the next model, all within a 55-second budget. A bad key skips that provider.
+- **Fallback chain:** `GEMINI_MODELS` in order, then `GROQ_MODELS` in order (overridable with `PROVIDER_ORDER`). Duplicate entries are tried once. Rate-limited, retired, slow, or badly shaped answers move on using a 55-second attempt budget; this is not a hard end-to-end request deadline. A bad key or timeout skips that provider.
 - **Structured answers:** each tool asks for a fixed set of fields with a small formatting vocabulary (headings, bullets, numbers, checklists, notes, bold, italic). The answer is checked before it is accepted, then rendered by the same rules in the browser (`web/lib/markdown.js`) and in Word (`api/core/documents.py`). All text is escaped before display.
 - **Prompt hygiene:** pasted course material is fenced and labelled as content only. The assistant is told never to invent student details or recommend AI-detection software.
 
@@ -85,3 +85,5 @@ All routes except `/api/health` need `Authorization: Bearer <Supabase access tok
 ## Setup
 
 See **DEPLOYMENT.md** for the full 30–45 minute guide covering Supabase, the free Gemini and Groq keys, sign-in emails, Vercel environment variables, a smoke test, and troubleshooting.
+
+See [AI_REVIEW.md](AI_REVIEW.md) for the AI flow review, tested optimizations, draft privacy behavior, and outstanding operator checks. Non-empty student drafts (pasted or uploaded) require acknowledgment of provider transmission and possible retention before generation. Raw drafts are excluded from new saved inputs and browser form storage; generated feedback remains saveable and may quote the draft. Existing saved records are not automatically cleaned up.

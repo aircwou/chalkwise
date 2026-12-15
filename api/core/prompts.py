@@ -222,7 +222,7 @@ def plan_rubric(inputs: dict) -> ToolPlan:
 
     draft_block = (
         f"""
-An anonymised student draft was provided (course content only):
+A student draft was provided (course content only; do not assume it is anonymised):
 <<<DRAFT
 {draft}
 DRAFT>>>
@@ -289,7 +289,7 @@ Return JSON with these keys:
                 "total": str(total).strip() if total else "",
             },
             "feedback_bank": need_text(data, "feedback_bank", 120),
-            "draft_feedback": optional_text(data, "draft_feedback") if draft else "",
+            "draft_feedback": need_text(data, "draft_feedback") if draft else "",
         }
 
     def to_sections(data: dict) -> list[dict]:

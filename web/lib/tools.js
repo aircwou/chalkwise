@@ -1,6 +1,8 @@
 // The four Chalkwise tools: what the professor sees, the form fields, the
 // friendly waiting messages, and the "BUS 101" sample course.
 
+import { DRAFT_PRIVACY_NOTICE } from "./privacy.js";
+
 export const SAMPLE_COURSE = "BUS 101: Intro to Strategy";
 
 const SAMPLE_ASSIGNMENT = `BUS 101: Intro to Strategy — Individual Essay (20% of final grade)
@@ -114,8 +116,8 @@ export const TOOLS = [
       {
         name: "student_draft",
         type: "longtext",
-        label: "Optional: an anonymised student draft",
-        help: "Remove names and ID numbers first. You'll get suggested comments — you always make the final grading decision.",
+        label: "Optional: a student draft",
+        help: `${DRAFT_PRIVACY_NOTICE} You'll get suggested comments — you always make the final grading decision. Raw draft text is excluded from saved inputs and browser form storage. Generated feedback may quote the draft and is saved with your material.`,
         placeholder: "Paste a student draft here (optional)…",
         required: false,
         upload: true,

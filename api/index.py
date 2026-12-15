@@ -27,7 +27,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fastapi import FastAPI, File, Header, Request, UploadFile  # noqa: E402
 from fastapi.exceptions import RequestValidationError  # noqa: E402
 from fastapi.responses import JSONResponse, Response  # noqa: E402
-from pydantic import BaseModel, Field  # noqa: E402
+from pydantic import BaseModel, Field, StrictBool  # noqa: E402
 
 from core import ai, config, documents, prompts, supabase  # noqa: E402
 from core.errors import FriendlyError  # noqa: E402
@@ -49,7 +49,8 @@ async def friendly_error_handler(_: Request, exc: FriendlyError):
 
 @app.exception_handler(RequestValidationError)
 async def validation_error_handler(_: Request, exc: RequestValidationError):
-    log.info("validation error: %s", exc.errors()[:3])
+    # Validation details include rejected inputs (including drafts and API keys).
+    log.info("request validation failed")
     return JSONResponse(
         {"error": "Something in the form wasn't quite right. Please check it and try again.", "code": "invalid"},
         status_code=422,
@@ -58,7 +59,7 @@ async def validation_error_handler(_: Request, exc: RequestValidationError):
 
 @app.exception_handler(Exception)
 async def unexpected_error_handler(_: Request, exc: Exception):
-    log.exception("unexpected error: %s", exc)
+    log.error("unexpected error type=%s", type(exc).__name__)
     return JSONResponse(
         {"error": "Something went wrong on our side. Please try again in a moment.", "code": "server_error"},
         status_code=500,
@@ -165,6 +166,7 @@ def usage(authorization: str | None = Header(default=None)):
 class GenerateRequest(BaseModel):
     tool: str = Field(max_length=40)
     inputs: dict
+    draft_privacy_acknowledged: StrictBool = False
 
 
 @app.post("/api/generate")
@@ -175,6 +177,16 @@ def generate(
     x_groq_key: str | None = Header(default=None),
 ):
     user = supabase.verify_user(authorization)
+    draft = prompts.clean_text(body.inputs.get("student_draft"), "Student draft", required=False)
+    if draft and not body.draft_privacy_acknowledged:
+        raise FriendlyError(
+            "Submitted student draft text, including text from uploads, is sent to the configured "
+            "AI provider and may be retained by that provider. Automatic fallback may send it to "
+            "another configured provider (Google Gemini or Groq). Remove identifying or confidential "
+            "information, then acknowledge this notice before continuing.",
+            400,
+            "draft_privacy_required",
+        )
     plan = prompts.build_plan(body.tool, body.inputs)
     keys = resolve_keys(x_gemini_key, x_groq_key)
 
@@ -249,6 +261,7 @@ def check_key(body: CheckKeyRequest, authorization: str | None = Header(default=
         'Reply with {"ok": true}',
         keys,
         validate,
+        provider_order=[body.provider],
     )
     return {"ok": True, "model": result.model}
 
@@ -280,7 +293,11 @@ def materials_create(body: MaterialCreate, authorization: str | None = Header(de
     user = supabase.verify_user(authorization)
     if body.tool not in prompts.TOOLS:
         raise FriendlyError("Unknown tool.", 400, "unknown_tool")
-    inputs = {k: (v[:20_000] if isinstance(v, str) else v) for k, v in list(body.inputs.items())[:20]}
+    inputs = {
+        k: (v[:20_000] if isinstance(v, str) else v)
+        for k, v in list(body.inputs.items())[:20]
+        if k not in ("student_draft", "draft_privacy_acknowledged")
+    }
     record = {
         "title": body.title.strip(),
         "course_name": body.course_name.strip(),

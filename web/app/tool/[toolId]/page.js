@@ -13,6 +13,7 @@ import PrivacyBanner from "@/components/PrivacyBanner";
 import SaveDialog from "@/components/SaveDialog";
 import Stepper from "@/components/Stepper";
 import { api } from "@/lib/api";
+import { hasStudentDraft, inputsForStorage } from "@/lib/privacy";
 import { KEYS, readStore, removeStore, writeStore } from "@/lib/storage";
 import { emptyInputs, getTool, SAMPLE_COURSE } from "@/lib/tools";
 import { upsertMaterial } from "@/lib/useMaterials";
@@ -51,7 +52,7 @@ function ChoiceField({ field, value, onChange }) {
   );
 }
 
-function LongTextField({ field, value, onChange }) {
+function LongTextField({ field, value, onChange, draftAcknowledged, onAcknowledge }) {
   const id = `field-${field.name}`;
   return (
     <div>
@@ -76,6 +77,19 @@ function LongTextField({ field, value, onChange }) {
         maxLength={20000}
       />
       {field.upload ? <FileUpload onText={(text) => onChange(text)} /> : null}
+      {field.name === "student_draft" && hasStudentDraft({ student_draft: value }) ? (
+        <label className="mt-3 flex items-start gap-3">
+          <input
+            id="draft-privacy-acknowledgment"
+            type="checkbox"
+            checked={draftAcknowledged}
+            onChange={(e) => onAcknowledge(e.target.checked)}
+            aria-describedby={`${id}-help`}
+            className="mt-1 h-5 w-5 shrink-0 accent-navy"
+          />
+          <span>I understand the provider disclosure above and want to send this draft for suggested feedback.</span>
+        </label>
+      ) : null}
     </div>
   );
 }
@@ -85,8 +99,10 @@ function ToolWizard() {
   const searchParams = useSearchParams();
   const tool = getTool(params?.toolId);
   const headingRef = useRef(null);
+  const generatingRef = useRef(false);
 
   const [inputs, setInputs] = useState(() => (tool ? emptyInputs(tool) : {}));
+  const [loadedTool, setLoadedTool] = useState(null);
   const [stage, setStage] = useState("form"); // form | loading | result
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState("");
@@ -96,25 +112,29 @@ function ToolWizard() {
   const [dirty, setDirty] = useState(false);
   const [savingChanges, setSavingChanges] = useState(false);
   const [saveMessage, setSaveMessage] = useState(null);
+  const [draftAcknowledged, setDraftAcknowledged] = useState(false);
 
   // Starting values: the sample course, or what the professor typed last time.
   useEffect(() => {
     if (!tool) return;
+    setDraftAcknowledged(false);
+    setLoadedTool(tool.id);
     if (searchParams.get("sample") === "1") {
       setInputs({ ...emptyInputs(tool), ...tool.sample });
-      setNotice(`We've filled in the sample course “${SAMPLE_COURSE}”. Just press the big button at the bottom.`);
+      setNotice(`We've filled in the sample course “${SAMPLE_COURSE}”. Review the form and any student draft disclosure, then press the big button at the bottom.`);
       return;
     }
     const draft = readStore(KEYS.draft(tool.id), null);
     const lastCourse = readStore(KEYS.lastCourse, "");
-    const start = { ...emptyInputs(tool), ...(draft || {}) };
+    const start = { ...emptyInputs(tool), ...inputsForStorage(draft || {}) };
     if (!start.course && lastCourse) start.course = lastCourse;
     setInputs(start);
   }, [tool, searchParams]);
 
   useEffect(() => {
-    if (tool && stage === "form") writeStore(KEYS.draft(tool.id), inputs);
-  }, [tool, inputs, stage]);
+    // Restore before saving: initial/Strict Mode effects must not overwrite stored fields.
+    if (tool && loadedTool === tool.id && stage === "form") writeStore(KEYS.draft(tool.id), inputsForStorage(inputs));
+  }, [tool, loadedTool, inputs, stage]);
 
   useEffect(() => {
     if (stage !== "loading") headingRef.current?.focus();
@@ -131,7 +151,10 @@ function ToolWizard() {
     );
   }
 
-  const setField = (name, value) => setInputs((prev) => ({ ...prev, [name]: value }));
+  const setField = (name, value) => {
+    if (name === "student_draft") setDraftAcknowledged(false);
+    setInputs((prev) => ({ ...prev, [name]: value }));
+  };
 
   function missingField() {
     return tool.fields.find((f) => f.required && !String(inputs[f.name] || "").trim());
@@ -139,12 +162,20 @@ function ToolWizard() {
 
   async function generate(event) {
     event?.preventDefault();
+    if (generatingRef.current) return;
     const missing = missingField();
     if (missing) {
       setError({ message: `Please fill in “${missing.label}” first.` });
       document.getElementById(`field-${missing.name}`)?.focus();
       return;
     }
+    if (hasStudentDraft(inputs) && !draftAcknowledged) {
+      setError({ message: "Please read and acknowledge the student draft provider disclosure before continuing." });
+      setStage("form");
+      document.getElementById("draft-privacy-acknowledgment")?.focus();
+      return;
+    }
+    generatingRef.current = true;
     setError(null);
     setNotice("");
     setStage("loading");
@@ -152,11 +183,11 @@ function ToolWizard() {
     try {
       const data = await api("/api/generate", {
         method: "POST",
-        json: { tool: tool.id, inputs },
+        json: { tool: tool.id, inputs, draft_privacy_acknowledged: draftAcknowledged },
         withOwnKeys: true,
         timeoutMs: 90000,
       });
-      setMaterial({ tool: tool.id, title: data.title, course_name: data.course_name, sections: data.sections, inputs });
+      setMaterial({ tool: tool.id, title: data.title, course_name: data.course_name, sections: data.sections, inputs: inputsForStorage(inputs) });
       setSavedId(null);
       setDirty(false);
       setSaveMessage(null);
@@ -165,6 +196,8 @@ function ToolWizard() {
     } catch (err) {
       setError({ message: err.message, retry: err.code !== "daily_limit" && err.status !== 400 });
       setStage("form");
+    } finally {
+      generatingRef.current = false;
     }
   }
 
@@ -196,6 +229,7 @@ function ToolWizard() {
   }
 
   function startOver() {
+    setDraftAcknowledged(false);
     removeStore(KEYS.draft(tool.id));
     setInputs({ ...emptyInputs(tool), course: inputs.course || "" });
     setMaterial(null);
@@ -308,6 +342,7 @@ function ToolWizard() {
           type="button"
           className="btn btn-secondary"
           onClick={() => {
+            setDraftAcknowledged(false);
             setInputs({ ...emptyInputs(tool), ...tool.sample });
             setNotice(`Filled in with the sample course “${SAMPLE_COURSE}”.`);
             setError(null);
@@ -336,7 +371,7 @@ function ToolWizard() {
               />
             );
           if (field.type === "longtext")
-            return <LongTextField key={field.name} field={field} value={inputs[field.name] || ""} onChange={(v) => setField(field.name, v)} />;
+            return <LongTextField key={field.name} field={field} value={inputs[field.name] || ""} onChange={(v) => setField(field.name, v)} draftAcknowledged={draftAcknowledged} onAcknowledge={setDraftAcknowledged} />;
           if (field.type === "choice")
             return <ChoiceField key={field.name} field={field} value={inputs[field.name]} onChange={(v) => setField(field.name, v)} />;
           return null;
@@ -365,6 +400,7 @@ function ToolWizard() {
             type="button"
             className="btn btn-quiet"
             onClick={() => {
+              setDraftAcknowledged(false);
               removeStore(KEYS.draft(tool.id));
               setInputs(emptyInputs(tool));
               setNotice("");

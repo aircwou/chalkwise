@@ -3,6 +3,8 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "test:browser": "playwright test",
     "dev": "next dev",
     "build": "next build",
     "start": "next start"
@@ -14,6 +16,7 @@
     "react-dom": "19.3.1"
   },
   "devDependencies": {
+    "@playwright/test": "1.66.0",
     "@tailwindcss/postcss": "4.3.5",
     "tailwindcss": "4.3.5"
   },

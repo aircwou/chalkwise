@@ -58,7 +58,7 @@ def provider_order() -> list[str]:
 
 
 def total_time_budget_seconds() -> float:
-    # Keep the whole request comfortably inside the function's time limit.
+    # AI attempt budget; auth, persistence and transport overhead are separate.
     return env_float("AI_TOTAL_TIME_BUDGET_SECONDS", 55.0)
 
 

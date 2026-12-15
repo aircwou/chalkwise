@@ -10,3 +10,5 @@ venv/
 .env.local
 .env.*.local
 .DS_Store
+web/test-results/
+web/playwright-report/

@@ -2,6 +2,8 @@
 
 This guide takes you from the downloaded folder to a live Chalkwise site on Vercel. It uses only free plans. Allow about 30–45 minutes the first time. Most of that is creating accounts.
 
+Before deploying the draft-privacy update, read [AI_REVIEW.md](AI_REVIEW.md): deploy web/API together, verify model access and account terms, review legacy stored drafts, and check hosting timeouts and provider spend controls. The API now requires `draft_privacy_acknowledged: true` for a non-empty student draft. The existing daily counter is not a hard spending limit, and provider free-tier access must be verified for your account.
+
 You will create four free accounts: **GitHub** (stores the code), **Supabase** (sign-in and saved materials), **Google AI Studio** and **Groq** (the two writing assistants), and **Vercel** (hosts the site). You will also need an email-sending account for sign-in emails (step 2.4).
 
 ---
