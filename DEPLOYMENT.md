@@ -62,7 +62,7 @@ Supabase's built-in email sender is for testing only. It delivers only to member
 
 ### 2.6 Show the sign-in code in the email (recommended)
 Chalkwise lets professors type a code from the email, which helps when they read email on a phone but use Chalkwise on a laptop.
-**Authentication → Emails → Templates → Magic Link**: add this line to the message body:
+Supabase sends links by default. To also offer a code, go to **Authentication → Emails → Templates** and add this line to **Magic Link** and **Confirm sign up** (for new users when email confirmation is enabled). Keep the existing link in each template:
 
 ```html
 <p>Or type this code in Chalkwise: <strong>{{ .Token }}</strong></p>
@@ -77,7 +77,7 @@ Chalkwise lets professors type a code from the email, which helps when they read
 
 1. Go to **aistudio.google.com** and sign in with a Google account.
 2. Click **Get API key** → **Create API key**. Copy it.
-3. Model note: Chalkwise tries `gemini-3.5-flash`, then `gemini-3.5-flash-lite`, then `gemini-2.5-flash`, and skips any model that is retired, not on your free tier, or busy. Free-tier models and limits change often. If your AI Studio account lists different free models, put them in the `GEMINI_MODELS` setting (comma-separated, best first).
+3. Chalkwise tries `gemini-3.5-flash`, then `gemini-3.5-flash-lite`. If your AI Studio account lists different models, set `GEMINI_MODELS` to the models you want to use in order, separated by commas.
 
 ## 4. Free Groq key, the backup assistant (3 minutes)
 
@@ -161,3 +161,19 @@ npm --prefix web run dev
 ```
 
 Open http://localhost:3000. Alternatively, with a recent Vercel CLI, `vercel dev` at the repository root runs both services together.
+
+For local development, load all settings from `web/.env.local` by starting the API
+from the repository root with:
+
+```powershell
+python -m uvicorn index:app --app-dir api --env-file web/.env.local --host 127.0.0.1 --port 8000
+```
+
+This loads model order and timeout settings as well as keys. Restart the API after
+editing the file. Existing process environment variables take precedence over
+the file; remove stale overrides before starting. Keep `.env.local` untracked.
+The health endpoint confirms configuration presence, not provider availability.
+An `ai_unavailable` response means all attempted models failed with service or
+timeout errors. Check `chalkwise.ai` logs; HTTP 503/504 from a provider cannot be
+resolved by refreshing the page. No extra retries or providers are enabled by
+this error handling.

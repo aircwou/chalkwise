@@ -98,7 +98,7 @@ export default function SignIn() {
             <h2 id="signin-title" className="text-2xl font-bold">
               Sign in or create your free account
             </h2>
-            <p className="mt-2 text-muted">No password to remember. We'll email you a sign-in link.</p>
+            <p className="mt-2 text-muted">No password to remember. We'll email you instructions to sign in.</p>
             <form onSubmit={sendLink} className="mt-6 space-y-4" noValidate>
               <div>
                 <label htmlFor="email" className="field-label">
@@ -118,7 +118,7 @@ export default function SignIn() {
               </div>
               {error ? <Notice tone="error">{error}</Notice> : null}
               <button type="submit" className="btn btn-primary btn-big w-full" disabled={busy}>
-                {busy ? "Sending…" : "Email me a sign-in link"}
+                {busy ? "Sending…" : "Send sign-in email"}
               </button>
             </form>
             {GOOGLE_SIGN_IN_ENABLED ? (
@@ -138,31 +138,31 @@ export default function SignIn() {
               Check your email
             </h2>
             <p className="mt-3" role="status">
-              We sent a sign-in link to <strong>{email.trim()}</strong>. Open the email and click the link — that's it.
+              We sent an email to <strong>{email.trim()}</strong>. If it contains a sign-in link, click it to continue.
             </p>
-            <p className="mt-3 text-muted">
-              Reading email on a different device? Type the code from the email here instead.
-            </p>
-            <form onSubmit={verifyCode} className="mt-5 space-y-4" noValidate>
-              <div>
-                <label htmlFor="code" className="field-label">
-                  Code from the email
-                </label>
-                <input
-                  id="code"
-                  className="input text-center text-2xl tracking-[0.4em]"
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  maxLength={10}
-                  value={code}
-                  onChange={(e) => setCode(e.target.value)}
-                />
-              </div>
-              {error ? <Notice tone="error">{error}</Notice> : null}
-              <button type="submit" className="btn btn-primary btn-big w-full" disabled={busy}>
-                {busy ? "Checking…" : "Sign in with this code"}
-              </button>
-            </form>
+            <details className="mt-4">
+              <summary className="cursor-pointer font-semibold text-navy">My email includes a sign-in code</summary>
+              <form onSubmit={verifyCode} className="mt-5 space-y-4" noValidate>
+                <div>
+                  <label htmlFor="code" className="field-label">
+                    Code from the email
+                  </label>
+                  <input
+                    id="code"
+                    className="input text-center text-2xl tracking-[0.4em]"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    maxLength={10}
+                    value={code}
+                    onChange={(e) => setCode(e.target.value)}
+                  />
+                </div>
+                {error ? <Notice tone="error">{error}</Notice> : null}
+                <button type="submit" className="btn btn-primary btn-big w-full" disabled={busy}>
+                  {busy ? "Checking…" : "Sign in with this code"}
+                </button>
+              </form>
+            </details>
             <button
               type="button"
               className="btn btn-quiet mt-4 w-full"

@@ -2,6 +2,10 @@
 const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  ...(process.env.NODE_ENV === "development" && {
+    // Let the browser's 90-second generation timeout govern local API requests.
+    experimental: { proxyTimeout: 100_000 },
+  }),
   // On Vercel, /api/* is sent to the Python service by vercel.json before it
   // reaches Next.js. During local development (npm run dev) we forward /api/*
   // to the FastAPI server started with: uvicorn index:app --port 8000

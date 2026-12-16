@@ -51,6 +51,7 @@ class ToolPlan:
     validate: Callable[[dict], dict]
     to_sections: Callable[[dict], list[dict]]
     default_title: Callable[[dict], str]
+    gemini_schema: dict | None = None
 
 
 # --------------------------------------------------------------------------- #
@@ -213,6 +214,30 @@ GRADING_SCALES = {
 }
 
 
+RUBRIC_CRITERION_FIELDS = ("name", "excellent", "good", "needs_work", "points")
+
+
+def rubric_response_schema(has_draft: bool) -> dict:
+    properties = {
+        "title": {"type": "string"},
+        "criteria": {
+            "type": "array",
+            "minItems": 4,
+            "maxItems": 6,
+            "items": {
+                "type": "object",
+                "properties": {key: {"type": "string"} for key in RUBRIC_CRITERION_FIELDS},
+                "required": list(RUBRIC_CRITERION_FIELDS),
+            },
+        },
+        "total": {"type": "string"},
+        "feedback_bank": {"type": "string"},
+    }
+    if has_draft:
+        properties["draft_feedback"] = {"type": "string"}
+    return {"type": "object", "properties": properties, "required": list(properties)}
+
+
 def plan_rubric(inputs: dict) -> ToolPlan:
     course = clean_text(inputs.get("course"), "Course", required=False, max_chars=200) or "Not specified"
     description = clean_text(inputs.get("assignment_text"), "Assignment description or learning goal")
@@ -233,7 +258,7 @@ DRAFT>>>
   End with the line: "> These are suggestions only. You make the final grading decision."
 """
         if draft
-        else '- "draft_feedback": an empty string "".'
+        else ""
     )
 
     user = f"""
@@ -272,7 +297,7 @@ Return JSON with these keys:
             if not isinstance(item, dict):
                 raise ProviderError("bad_output", "criterion is not an object")
             row = {}
-            for key in ("name", "excellent", "good", "needs_work", "points"):
+            for key in RUBRIC_CRITERION_FIELDS:
                 value = item.get(key)
                 if isinstance(value, (int, float)) and key == "points":
                     value = str(int(value)) if float(value).is_integer() else str(value)
@@ -303,7 +328,7 @@ Return JSON with these keys:
             )
         return sections
 
-    return ToolPlan(SYSTEM_PROMPT, user, validate, to_sections, lambda d: d["title"])
+    return ToolPlan(SYSTEM_PROMPT, user, validate, to_sections, lambda d: d["title"], gemini_schema=rubric_response_schema(bool(draft)))
 
 
 # --------------------------------------------------------------------------- #

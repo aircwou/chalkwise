@@ -199,7 +199,7 @@ def generate(
             "daily_limit",
         )
 
-    result = ai.generate_json(plan.system, plan.user, keys, plan.validate)
+    result = ai.generate_json(plan.system, plan.user, keys, plan.validate, gemini_schema=plan.gemini_schema)
     if not keys.user_supplied:
         supabase.record_generation(user)
 

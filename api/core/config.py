@@ -45,7 +45,7 @@ def groq_server_key() -> str:
 def gemini_models() -> list[str]:
     # Tried in order. A model that is retired, not on the free tier, or rate
     # limited is skipped automatically and the next one is used.
-    return env_list("GEMINI_MODELS", "gemini-3.5-flash,gemini-3.5-flash-lite,gemini-2.5-flash")
+    return env_list("GEMINI_MODELS", "gemini-3.5-flash,gemini-3.5-flash-lite")
 
 
 def groq_models() -> list[str]:

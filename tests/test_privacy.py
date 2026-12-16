@@ -66,6 +66,15 @@ class PrivacyTests(unittest.TestCase):
         supabase.usage_today.assert_not_called()
         supabase.record_generation.assert_not_called()
 
+    def test_provider_outage_returns_specific_error_without_saving(self):
+        self.provider.side_effect = ai.ProviderError("unavailable", "PRIVATE PROVIDER RESPONSE")
+        response = self.generate()
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.json()["code"], "ai_unavailable")
+        self.assertNotIn("PRIVATE", response.text)
+        self.persistence.assert_not_called()
+        supabase.record_generation.assert_not_called()
+
     def test_acknowledgment_must_be_a_boolean_not_truthy_input(self):
         for value in ("true", "false", 1, {}, None):
             with self.subTest(value=value):
@@ -78,6 +87,7 @@ class PrivacyTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200, response.text)
         self.assertIn("An essay with supporting evidence.", self.provider.call_args.args[3])
         self.assertNotIn("draft_privacy_acknowledged", self.provider.call_args.args[3])
+        self.assertIn("draft_feedback", self.provider.call_args.kwargs["response_schema"]["required"])
         self.assertEqual([s["id"] for s in response.json()["sections"]], ["rubric", "feedback_bank", "draft_feedback"])
         supabase.record_generation.assert_called_once()
         self.persistence.assert_not_called()
@@ -89,6 +99,7 @@ class PrivacyTests(unittest.TestCase):
                 self.assertEqual(response.status_code, 200, response.text)
                 self.assertEqual(len(response.json()["sections"]), 2)
                 self.assertNotIn("<<<DRAFT", self.provider.call_args.args[3])
+                self.assertNotIn("draft_feedback", self.provider.call_args.kwargs["response_schema"]["properties"])
 
     def test_uploaded_text_uses_same_gate_and_extraction_does_not_call_provider(self):
         response = self.client.post("/api/extract-text", files={"file": ("draft.txt", b"Uploaded student essay.", "text/plain")})

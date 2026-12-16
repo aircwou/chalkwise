@@ -18,6 +18,16 @@ from core.errors import FriendlyError
 
 
 class AdapterTests(unittest.TestCase):
+    def test_gemini_sends_explicit_response_schema(self):
+        client = Mock()
+        client.models.generate_content.return_value = SimpleNamespace(text='{"criteria":[]}')
+        schema = {"type": "object", "required": ["criteria"], "properties": {"criteria": {"type": "array", "items": {"type": "string"}}}}
+        with patch("google.genai.Client", return_value=client):
+            ai.call_gemini("key", "gemini-3.5-flash", "system", "draft", 40, response_schema=schema)
+        config = client.models.generate_content.call_args.kwargs["config"]
+        self.assertEqual(config.response_json_schema, schema)
+        self.assertEqual(config.response_mime_type, "application/json")
+
     def test_http_status_takes_precedence_over_echoed_prompt_words(self):
         self.assertEqual(ai._classify_status(401, "quota JSON draft"), "auth")
         self.assertEqual(ai._classify_status(404, "permission to use model"), "not_found")
@@ -209,6 +219,21 @@ class ChainTests(unittest.TestCase):
             self.run_chain(caller)
         self.assertEqual(error.exception.code, "no_ai_key")
         caller.assert_not_called()
+
+    def test_unavailable_and_timeout_have_actionable_error_without_retry_promise(self):
+        for kinds in (("unavailable",) * 4, ("timeout",) * 2, ("unavailable", "timeout", "unavailable", "timeout")):
+            caller = Mock(side_effect=[ai.ProviderError(kind) for kind in kinds])
+            with self.subTest(kinds=kinds), self.assertRaises(FriendlyError) as error:
+                self.run_chain(caller)
+            self.assertEqual(error.exception.code, "ai_unavailable")
+            self.assertEqual(error.exception.status_code, 503)
+            self.assertNotIn("second try", error.exception.message)
+
+    def test_mixed_output_failure_is_not_reported_as_service_outage(self):
+        caller = Mock(side_effect=[ai.ProviderError("unavailable"), ai.ProviderError("bad_output")] * 2)
+        with self.assertRaises(FriendlyError) as error:
+            self.run_chain(caller)
+        self.assertEqual(error.exception.code, "ai_failed")
 
     def test_provider_error_content_is_not_logged(self):
         caller = Mock(side_effect=[ai.ProviderError("bad_output", "PRIVATE DRAFT AND SECRET KEY"), '{"ok":true}'])

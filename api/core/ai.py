@@ -111,7 +111,7 @@ def _classify_status(status: int, message: str) -> str:
     return "other"
 
 
-def call_gemini(api_key: str, model: str, system: str, user: str, timeout_s: float) -> str:
+def call_gemini(api_key: str, model: str, system: str, user: str, timeout_s: float, *, response_schema: dict | None = None) -> str:
     from google import genai
     from google.genai import errors as genai_errors
     from google.genai import types
@@ -133,6 +133,8 @@ def call_gemini(api_key: str, model: str, system: str, user: str, timeout_s: flo
             temperature=0.6,
             max_output_tokens=12000,
         )
+        if response_schema is not None:
+            kwargs["response_json_schema"] = response_schema
         if with_thinking:
             # Keep "thinking" short so answers come back quickly.
             if model.startswith("gemini-3"):
@@ -249,7 +251,7 @@ def _json_mode_rejected(response: httpx.Response) -> bool:
         return False
 
 
-CALLERS: dict[str, Callable[[str, str, str, str, float], str]] = {
+CALLERS = {
     "gemini": call_gemini,
     "groq": call_groq,
 }
@@ -261,7 +263,7 @@ CALLERS: dict[str, Callable[[str, str, str, str, float], str]] = {
 
 def generate_json(
     system: str, user: str, keys: Keys, validate: Callable[[dict], dict],
-    *, provider_order: list[str] | None = None,
+    *, provider_order: list[str] | None = None, gemini_schema: dict | None = None,
 ) -> Result:
     """Return validated JSON from the first model that succeeds."""
     started = time.monotonic()
@@ -299,16 +301,21 @@ def generate_json(
         if timeout_s <= 0:
             break
         t0 = time.monotonic()
+        stage = "provider"
         try:
-            text = CALLERS[provider](key, model, system, user, timeout_s)
-            data = validate(extract_json(text))
+            options = {"response_schema": gemini_schema} if provider == "gemini" and gemini_schema is not None else {}
+            text = CALLERS[provider](key, model, system, user, timeout_s, **options)
+            stage = "json"
+            data = extract_json(text)
+            stage = "validation"
+            data = validate(data)
             attempts.append(Attempt(provider, model, "ok", round(time.monotonic() - t0, 2)))
             log.info("generation ok provider=%s model=%s attempts=%s", provider, model, len(attempts))
             return Result(data=data, provider=provider, model=model, attempts=attempts)
         except ProviderError as exc:
             attempts.append(Attempt(provider, model, exc.kind, round(time.monotonic() - t0, 2)))
             # Provider errors can echo prompts, drafts, keys or generated text.
-            log.warning("provider=%s model=%s failed kind=%s", provider, model, exc.kind)
+            log.warning("provider=%s model=%s failed kind=%s stage=%s", provider, model, exc.kind, stage)
             if exc.kind == "auth":
                 # A bad key fails for every model of that provider.
                 skip_provider.add(provider)
@@ -332,9 +339,17 @@ def generate_json(
             status_code=429,
             code="ai_busy",
         )
+    if kinds and kinds <= {"unavailable", "timeout"}:
+        raise FriendlyError(
+            "The configured AI service is unavailable or took too long to respond. "
+            "Please try again later. Your information is still filled in.",
+            status_code=503,
+            code="ai_unavailable",
+        )
     raise FriendlyError(
-        "We couldn't finish this one. Please press the button again — it usually "
-        "works on the second try. Your information is still filled in.",
+        "We couldn't finish this one. Please try again later. If this keeps happening, "
+        "ask the person who installed Chalkwise to check the AI service logs. "
+        "Your information is still filled in.",
         status_code=502,
         code="ai_failed",
     )
