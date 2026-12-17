@@ -94,16 +94,18 @@ const paths = {
   ),
 };
 
+export const iconNames = Object.keys(paths);
+
 export default function Icon({ name, className = "h-6 w-6", label }) {
   return (
     <svg
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.8"
+      strokeWidth="1.6"
       strokeLinecap="round"
       strokeLinejoin="round"
-      className={className}
+      className={`shrink-0 ${className}`}
       aria-hidden={label ? undefined : "true"}
       role={label ? "img" : undefined}
       aria-label={label}

@@ -25,11 +25,11 @@ export function Field({
 }) {
   const change = (e) => set(e.target.value);
   return (
-    <div>
+    <div className="reading-field">
       <label className="field-label">
         {name}
         {choices ? (
-          <select className="input" value={value ?? ""} onChange={change}>
+          <select className="input" value={value ?? ""} onChange={change} {...props}>
             {choices.map((x) => (
               <option key={x} value={x}>
                 {x || "Choose…"}
@@ -72,21 +72,25 @@ export function Field({
   );
 }
 export function Group({ data, set, fields }) {
-  return Object.entries(fields).map(([k, v]) => (
-    <Field
-      key={k}
-      name={v[0]}
-      area={v[1]}
-      choices={v[2]}
-      value={data[k]}
-      set={(x) => set({ ...data, [k]: x })}
-    />
-  ));
+  return (
+    <div className="reading-group">
+      {Object.entries(fields).map(([k, v]) => (
+        <Field
+          key={k}
+          name={v[0]}
+          area={v[1]}
+          choices={v[2]}
+          value={data[k]}
+          set={(x) => set({ ...data, [k]: x })}
+        />
+      ))}
+    </div>
+  );
 }
 export function Button({ primary, children, ...p }) {
   return (
     <button
-      className={"btn " + (primary ? "btn-primary" : "btn-secondary")}
+      className={"btn reading-button " + (primary ? "btn-primary" : "btn-secondary")}
       {...p}
     >
       {children}
