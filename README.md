@@ -84,6 +84,16 @@ All routes except `/api/health` need `Authorization: Bearer <Supabase access tok
 
 ## Setup
 
+### Run locally on Windows
+
+After installing the project dependencies and configuring `web/.env.local`, run this from the repository root:
+
+```powershell
+.\start-local.ps1
+```
+
+The script starts the web app and API in separate PowerShell windows, or reuses healthy services already running on their default ports.
+
 See **DEPLOYMENT.md** for the full 30–45 minute guide covering Supabase, the free Gemini and Groq keys, sign-in emails, Vercel environment variables, a smoke test, and troubleshooting.
 
 See [AI_REVIEW.md](AI_REVIEW.md) for the AI flow review, tested optimizations, draft privacy behavior, and outstanding operator checks. Non-empty student drafts (pasted or uploaded) require acknowledgment of provider transmission and possible retention before generation. Raw drafts are excluded from new saved inputs and browser form storage; generated feedback remains saveable and may quote the draft. Existing saved records are not automatically cleaned up.
