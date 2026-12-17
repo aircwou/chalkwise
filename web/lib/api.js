@@ -1,7 +1,6 @@
 "use client";
 
 import { getAccessToken } from "./supabase";
-import { KEYS, readStore } from "./storage";
 
 export class FriendlyError extends Error {
   constructor(message, { status = 0, code = "error" } = {}) {
@@ -26,16 +25,23 @@ const FALLBACK_MESSAGES = {
  * @param {string} path e.g. "/api/generate"
  * @param {object} options { method, json, formData, withOwnKeys, timeoutMs, raw }
  */
-export async function api(path, { method = "GET", json, formData, withOwnKeys = false, timeoutMs = 30000, raw = false } = {}) {
+export async function api(
+  path,
+  {
+    method = "GET",
+    json,
+    formData,
+    personal,
+    timeoutMs = 30000,
+    raw = false,
+  } = {},
+) {
   const headers = {};
   const token = await getAccessToken();
   if (token) headers.Authorization = `Bearer ${token}`;
-  if (withOwnKeys) {
-    const gemini = readStore(KEYS.geminiKey, "");
-    const groq = readStore(KEYS.groqKey, "");
-    if (gemini) headers["X-Gemini-Key"] = gemini;
-    if (groq) headers["X-Groq-Key"] = groq;
-  }
+  if (personal?.key)
+    headers[personal.provider === "gemini" ? "X-Gemini-Key" : "X-Groq-Key"] =
+      personal.key;
   let body;
   if (json !== undefined) {
     headers["Content-Type"] = "application/json";
@@ -48,14 +54,23 @@ export async function api(path, { method = "GET", json, formData, withOwnKeys = 
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   let response;
   try {
-    response = await fetch(path, { method, headers, body, signal: controller.signal, cache: "no-store" });
+    response = await fetch(path, {
+      method,
+      headers,
+      body,
+      signal: controller.signal,
+      cache: "no-store",
+    });
   } catch (error) {
     if (error?.name === "AbortError") {
-      throw new FriendlyError(FALLBACK_MESSAGES[504], { status: 504, code: "timeout" });
+      throw new FriendlyError(FALLBACK_MESSAGES[504], {
+        status: 504,
+        code: "timeout",
+      });
     }
     throw new FriendlyError(
       "We couldn't reach Chalkwise. Please check your internet connection and try again.",
-      { code: "offline" }
+      { code: "offline" },
     );
   } finally {
     clearTimeout(timer);
@@ -71,10 +86,13 @@ export async function api(path, { method = "GET", json, formData, withOwnKeys = 
     } catch {
       /* not JSON */
     }
-    throw new FriendlyError(message || FALLBACK_MESSAGES[response.status] || FALLBACK_MESSAGES[500], {
-      status: response.status,
-      code,
-    });
+    throw new FriendlyError(
+      message || FALLBACK_MESSAGES[response.status] || FALLBACK_MESSAGES[500],
+      {
+        status: response.status,
+        code,
+      },
+    );
   }
   if (raw) return response;
   return response.json();
@@ -83,7 +101,12 @@ export async function api(path, { method = "GET", json, formData, withOwnKeys = 
 export async function downloadWord(material) {
   const response = await api("/api/export-docx", {
     method: "POST",
-    json: { title: material.title, course_name: material.course_name || "", sections: material.sections },
+    json: {
+      audience: material.audience,
+      title: material.title,
+      course_name: material.course_name || "",
+      sections: material.sections,
+    },
     raw: true,
   });
   const blob = await response.blob();

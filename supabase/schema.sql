@@ -1,3 +1,10 @@
+-- Historical baseline. For a new project apply v11.sql immediately afterwards.
+begin;
+do $$ begin
+ if to_regclass('cw.accounts') is not null then
+ raise exception 'v1.1 already installed. Never reinstate legacy grants.';
+ end if;
+end $$;
 -- Chalkwise database schema for Supabase (PostgreSQL)
 -- Run once in Supabase: SQL Editor -> New query -> paste everything -> Run.
 -- Safe to re-run: every statement checks whether the object already exists.
@@ -106,3 +113,5 @@ grant execute on function public.record_generation() to authenticated;
 
 -- Optional housekeeping: remove usage rows older than 90 days.
 -- delete from public.generation_usage where day < (now() at time zone 'utc')::date - 90;
+
+commit;

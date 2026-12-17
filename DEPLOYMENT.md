@@ -1,179 +1,126 @@
-# Chalkwise: Deployment and Setup Guide
+# Chalkwise 1.1 setup and recovery
 
-This guide takes you from the downloaded folder to a live Chalkwise site on Vercel. It uses only free plans. Allow about 30–45 minutes the first time. Most of that is creating accounts.
+Use a separate Supabase project for testing. This migration assumes one institution and a dedicated Auth tenant. Registration enforcement affects **every new user in this Auth tenant**. Do not install in a tenant shared with unrelated apps. No production change is part of this branch.
 
-Before deploying the draft-privacy update, read [AI_REVIEW.md](AI_REVIEW.md): deploy web/API together, verify model access and account terms, review legacy stored drafts, and check hosting timeouts and provider spend controls. The API now requires `draft_privacy_acknowledged: true` for a non-empty student draft. The existing daily counter is not a hard spending limit, and provider free-tier access must be verified for your account.
+## Before migration
 
-You will create four free accounts: **GitHub** (stores the code), **Supabase** (sign-in and saved materials), **Google AI Studio** and **Groq** (the two writing assistants), and **Vercel** (hosts the site). You will also need an email-sending account for sign-in emails (step 2.4).
+1. Compare the actual catalog to supabase/schema.sql, including Auth users, public.materials and public.generation_usage, functions, policies and foreign keys. Check whether another trigger already controls registrations.
+2. Pause legacy writes. Take an encrypted database backup including Auth, roles, grants and schema. Test a restore in an isolated environment with outgoing email and provider traffic blocked. Verify ownership, record counts, stable IDs, timestamps and hashes. Review historical input keys, individual feedback and possible quotations with the authorized data custodian. Keep content out of reports and logs.
+3. The following inventory returns counts only. Resolve unexpected types, missing owners, raw drafts and sensitive text in ordinary sections before migration.
 
----
-
-## 1. Put the code on GitHub (5 minutes)
-
-1. Create a free account at github.com and click **New repository**. Name it `chalkwise` and make it **Private**.
-2. On the new repository page, click **uploading an existing file**. Drag in the *contents* of the `chalkwise` folder: `api`, `web`, `supabase`, `vercel.json`, `package.json`, `requirements.txt`, and the rest. Do **not** upload any `node_modules` or `.next` folders.
-3. Click **Commit changes**.
-
-If you use git on the command line instead:
-
-```bash
-cd chalkwise
-git init && git add . && git commit -m "Chalkwise first version"
-git branch -M main
-git remote add origin https://github.com/YOUR-NAME/chalkwise.git
-git push -u origin main
+```sql
+select tool, count(*) as total,
+ count(*) filter (where inputs ? 'student_draft') as draft_fields,
+ count(*) filter (where sections @> '[{"id":"draft_feedback"}]') as feedback_fields,
+ count(*) filter (where u.id is null) as orphaned
+from public.materials m left join auth.users u on u.id=m.user_id group by tool;
 ```
 
----
+## Install
 
-## 2. Supabase: sign-in and saved materials (10 minutes)
+- For a new project run supabase/schema.sql once, then supabase/v11.sql immediately. Existing installations matching the baseline run only v11.sql. Use a migration owner permitted to create a group role and install an Auth trigger. Keep cw out of exposed PostgREST schemas.
+- The migration retains the original tables and revokes legacy client writes and reads. Version one of each item keeps its original ID, timestamps, owner and section order. The workspace omits historical inputs and dedicated individual feedback. Originals remain protected for retention review. Labels stay available under No course. Repeating the migration does not recreate edited items or reapprove accounts.
+- Create a separate database login with a strong secret supplied through the database administration interface. Grant only the cw_backend group. The login must be a member that can SET ROLE, with no ownership, superuser or BYPASSRLS privileges. Use SSL and the provider's pooler or direct database URI for CW_DATABASE_URL. Never ship this URI to the browser.
 
-### 2.1 Create the project
-1. Go to supabase.com, sign up, and click **New project**.
-2. Choose a name, set a database password (save it somewhere safe), and pick the region closest to your users.
-3. Wait about 2 minutes for the project to start.
-
-### 2.2 Create the tables
-1. Left menu: **SQL Editor** → **New query**.
-2. Open `supabase/schema.sql` from this folder, copy everything, paste it in, and click **Run**. You should see "Success". The script is safe to run again.
-
-This creates:
-- `materials`: each professor's saved materials. Row-level security means professors can only see and change their own.
-- `generation_usage`: the per-professor daily counter that protects your shared free AI keys.
-
-### 2.3 Copy your two Supabase settings
-**Project Settings → API** (in newer dashboards: **Project Settings → API Keys** and **Data API**). Copy:
-- the **Project URL** (e.g. `https://abcd1234.supabase.co`)
-- the **anon public** key, or the **publishable** key (`sb_publishable_…`). Either works.
-
-Never use the `service_role` or secret key anywhere in Chalkwise. It isn't needed.
-
-### 2.4 Set up sign-in emails (required before real professors can sign in)
-Supabase's built-in email sender is for testing only. It delivers only to members of your Supabase team and has a very low hourly limit. Professors outside your team will see "Email address not authorized" until you connect your own email-sending service:
-
-1. Create a free account with a transactional email service that offers SMTP (for example Resend, Brevo, Postmark or Mailtrap) and verify your sending domain with them.
-2. In Supabase: **Authentication → Emails → SMTP Settings** → enable **Custom SMTP** and enter the host, port, username and password that service gives you, plus a sender address on your verified domain.
-3. **Authentication → Rate Limits**: raise the hourly email limit to suit your number of professors.
-
-### 2.5 Allow your website address
-**Authentication → URL Configuration**:
-- **Site URL**: your Vercel address, e.g. `https://chalkwise.vercel.app` (update this after step 5 if you don't know it yet).
-- **Redirect URLs**: add `https://chalkwise.vercel.app/**` and `http://localhost:3000/**`.
-
-### 2.6 Show the sign-in code in the email (recommended)
-Chalkwise lets professors type a code from the email, which helps when they read email on a phone but use Chalkwise on a laptop.
-Supabase sends links by default. To also offer a code, go to **Authentication → Emails → Templates** and add this line to **Magic Link** and **Confirm sign up** (for new users when email confirmation is enabled). Keep the existing link in each template:
-
-```html
-<p>Or type this code in Chalkwise: <strong>{{ .Token }}</strong></p>
+```sql
+-- Substitute the provisioned login.
+grant cw_backend to chalkwise_api;
+-- Both counts must be zero immediately after initial migration.
+select count(*) from public.materials m left join cw.items i on i.id=m.id
+ where i.id is null or i.owner<>m.user_id or i.created<>m.created_at or i.updated<>m.updated_at;
+select count(*) from auth.users u left join cw.accounts a on a.id=u.id where a.id is null;
 ```
 
-### 2.7 (Optional) Google sign-in
-**Authentication → Sign In / Providers → Google**: follow Supabase's on-screen steps to create a Google OAuth client and paste its Client ID and Secret. Then set `NEXT_PUBLIC_ENABLE_GOOGLE_SIGNIN=true` in Vercel (step 5). If you skip this, the Google button stays hidden and email sign-in works on its own.
+Verify legacy section equality against the reviewed source after excluding the two private section IDs. Check archived and old policy documents by opening and exporting them. Validate direct authenticated reads and writes are denied. Stop the cutover on any mismatch.
 
----
+## Auth and administration
 
-## 3. Free Google Gemini key (3 minutes)
+Enable Supabase email OTP, configure SMTP and allow the local sign-in redirect. Optionally configure Google and set NEXT_PUBLIC_ENABLE_GOOGLE_SIGNIN. Enable TOTP factors. Keep email verification enabled. The public URL and public key go into the NEXT_PUBLIC_SUPABASE variables in web/.env.local. Configure matching SUPABASE_URL and SUPABASE_ANON_KEY for FastAPI.
 
-1. Go to **aistudio.google.com** and sign in with a Google account.
-2. Click **Get API key** → **Create API key**. Copy it.
-3. Chalkwise tries `gemini-3.5-flash`, then `gemini-3.5-flash-lite`. If your AI Studio account lists different models, set `GEMINI_MODELS` to the models you want to use in order, separated by commas.
+Existing accounts are Professors, including accounts without materials. Active bans at cutover stay inactive until reinstated. For a fresh installation insert a controlled invitation first, then let the designated operator sign in. Verify the exact UUID through Auth before promotion.
 
-## 4. Free Groq key, the backup assistant (3 minutes)
-
-1. Go to **console.groq.com**, sign up, open **API Keys** → **Create API Key**, and copy it (it starts with `gsk_`).
-2. Model note: Groq retired `llama-3.3-70b-versatile` for free accounts on 16 August 2026. Chalkwise uses Groq's recommended replacements: `openai/gpt-oss-120b`, then `qwen/qwen3.6-27b`. You can change these with `GROQ_MODELS`.
-
-If one assistant is busy or fails, Chalkwise automatically tries the next model, then the other service. Professors never see which one answered.
-
----
-
-## 5. Deploy on Vercel (5 minutes)
-
-1. Go to vercel.com, sign up with GitHub, and click **Add New → Project**. Import your `chalkwise` repository.
-2. Leave **Root Directory** as the repository root. Vercel reads `vercel.json`, which defines two services:
-   - `web`: the Next.js site (folder `web/`), which receives every page request
-   - `api`: the FastAPI Python service (folder `api/`, entry point `index:app`), which receives every request to `/api/*`
-
-   If Vercel asks for a framework preset, choose **Services**.
-3. Open **Environment Variables** and add:
-
-| Name | Value | Notes |
-|---|---|---|
-| `NEXT_PUBLIC_SUPABASE_URL` | your Project URL | from step 2.3 |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | your anon or publishable key | from step 2.3 |
-| `SUPABASE_URL` | same Project URL | read by the Python service |
-| `SUPABASE_ANON_KEY` | same anon/publishable key | read by the Python service |
-| `GEMINI_API_KEY` | your Gemini key | server-only. Never prefix with `NEXT_PUBLIC_` |
-| `GROQ_API_KEY` | your Groq key | server-only |
-| `DAILY_GENERATION_LIMIT` | `25` | free creations per professor per day on your shared keys |
-| `NEXT_PUBLIC_ENABLE_GOOGLE_SIGNIN` | `false` or `true` | `true` only after step 2.7 |
-
-Optional: `GEMINI_MODELS`, `GROQ_MODELS`, `PROVIDER_ORDER` (default `gemini,groq`), `AI_TOTAL_TIME_BUDGET_SECONDS` (default 55), `AI_PER_CALL_TIMEOUT_SECONDS` (default 40), `MAX_UPLOAD_MB` (default 4; Vercel rejects request bodies above 4.5 MB).
-
-4. Click **Deploy**. When it finishes, copy your site address and, if needed, update the Site URL and Redirect URLs from step 2.5.
-
-> **If the deploy fails on the `services` setting:** Vercel Services is a newer Vercel feature, and I couldn't confirm from Vercel's documentation whether every plan, including the free Hobby plan, supports it. If Vercel rejects the `services` key for your account, the code itself doesn't need to change, but the folder layout does: the site moves to the repository root and the Python code becomes a classic `/api/index.py` function. Keep the exact error message from the Vercel build log and pass it to your developer (or to Claude) to make that switch. It can't be tested here without a Vercel account.
-
----
-
-## 6. Check that it works (5 minutes)
-
-1. Open `https://YOUR-SITE/api/health`. You should see JSON with `"sign_in_ready": true` and `"writing_assistant_ready": true`. `"backup_assistant_ready": true` means both AI keys are set.
-2. Open your site, enter your email, click the link in the email (or type the code), and you'll see the 4 cards and a short tour.
-3. Click **Clear Rules for My Class** in the yellow sample box, then press **Write my class AI policy**. You should get results in about 15–40 seconds.
-4. Try **Download Word**, **Print or save as PDF**, **Copy this part** (paste into your LMS), and **Save to My Materials**.
-
----
-
-## 7. Troubleshooting
-
-| What you see | What to do |
-|---|---|
-| "Email address not authorized", or no email arrives | Set up custom SMTP (step 2.4). Check spam folders. |
-| The sign-in link opens the wrong site or shows an error | Fix the Site URL and Redirect URLs (step 2.5). |
-| "Almost ready" page | The `NEXT_PUBLIC_SUPABASE_*` variables are missing. Add them and **redeploy** (Next.js reads them at build time). |
-| "The writing assistant isn't connected yet" | Add `GEMINI_API_KEY` and/or `GROQ_API_KEY`, then redeploy. |
-| "The free writing assistants are very busy" | Free-tier limit reached on both services. Wait a minute, or professors can add their own free key in **Settings**. |
-| "We couldn't finish this one" repeatedly | Open Vercel → your project → **Logs** and filter for `chalkwise.ai`. Each failed attempt is logged with its model and reason (`not_found` = retired model, so update `GEMINI_MODELS`/`GROQ_MODELS`; `auth` = wrong key; `rate_limit` = quota). |
-| "Chalkwise is not fully set up yet (saved materials table)" | Run `supabase/schema.sql` again (step 2.2). |
-| Upload says "couldn't find any text" | The PDF is a scanned image. Paste the text instead. |
-
----
-
-## 8. Running on your own computer (for developers)
-
-Requirements: Node.js 20.9+ and Python 3.12+.
-
-```bash
-cd chalkwise
-cp .env.example web/.env.local          # fill in the NEXT_PUBLIC_* values
-python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-npm --prefix web install
-
-# Terminal 1: Python API on port 8000 (export the server-side variables first)
-export SUPABASE_URL=... SUPABASE_ANON_KEY=... GEMINI_API_KEY=... GROQ_API_KEY=...
-cd api && uvicorn index:app --reload --port 8000
-
-# Terminal 2: website on port 3000 (forwards /api/* to port 8000 in development)
-npm --prefix web run dev
+```sql
+insert into cw.invitations(email) values ('replace-with-approved-address@example.invalid');
+-- After address verification, substitute the operator's UUID.
+begin;
+with promoted as (
+ update cw.accounts set role='admin' where id='REPLACE_UUID' and active
+ returning id
+)
+insert into cw.audit(actor,action,target,outcome)
+ select id,'bootstrap',id::text,'ok' from promoted;
+commit;
 ```
 
-Open http://localhost:3000. Alternatively, with a recent Vercel CLI, `vercel dev` at the repository root runs both services together.
+Verify exactly one intended promotion. Sign out, sign back in and enroll a TOTP authenticator before using the portal. Use separate administrative accounts. Promotion removes access to personal course content while preserving it. Add a second verified administrator. Invitations authorize the specified address to sign in. Distribute the site URL separately. An empty domain list is invitation-only.
 
-For local development, load all settings from `web/.env.local` by starting the API
-from the repository root with:
+**Recovery drill** — With a second administrator present, verify the person through the institution's recovery process, suspend the affected account, invalidate its sessions and remove the lost factor through the trusted Auth operator. Restore access only after identity verification. Reenroll TOTP under supervision. Check that a single-factor session still cannot call /api/admin, test the new code and document the outcome without recovery secrets. If the only administrator is locked out, bootstrap a second verified operator first. Rehearse on isolated Auth before enabling service.
 
-```powershell
-python -m uvicorn index:app --app-dir api --env-file web/.env.local --host 127.0.0.1 --port 8000
-```
+**Deletion requests** — Review the timestamp in Accounts. Verify identity and the institution's retention obligations. Provide the owner export, review legacy and backup copies, and record disposition through the approved privacy process. Do not delete Auth first. Retained account foreign keys deliberately prevent cascades. This release records requests and does not automatically purge data.
 
-This loads model order and timeout settings as well as keys. Restart the API after
-editing the file. Existing process environment variables take precedence over
-the file; remove stale overrides before starting. Keep `.env.local` untracked.
-The health endpoint confirms configuration presence, not provider availability.
-An `ai_unavailable` response means all attempted models failed with service or
-timeout errors. Check `chalkwise.ai` logs; HTTP 503/504 from a provider cannot be
-resolved by refreshing the page. No extra retries or providers are enabled by
-this error handling.
+## Providers and privacy
+
+Generate CW_KEY_SECRET once with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`. Keep it in server secrets and store its recovery copy separately. Changing it without re-encrypting active provider credentials makes those credentials unreadable. Optional initial GEMINI_API_KEY and GROQ_API_KEY values are server-only. A disabled or rotated database entry takes precedence. Configure approved model lists through GEMINI_MODELS and GROQ_MODELS. Use the portal to test and rotate keys with a fixed request. A key test can incur a provider charge.
+
+Start paused. Set per-user and institution daily limits, a conservative per-attempt estimate and budget in the same currency, IANA time zone and escalation contact. Estimates include unsuccessful and uncertain shared attempts. They are not invoices. Check uncertain attempts against provider statements before adjusting budgets. Test credentials and personal credentials are reported separately from shared spend. Personal keys remain off by default.
+
+Choose feature routes in fallback order. Use only approved processors. Before enabling real draft processing, obtain written approval for providers, allowed data, retention, deletion, backup expiry and contacts. Match the feedback route to the approved list. Until then use synthetic documents only. Suppress sensitive request bodies, headers, query parameters and provider payloads in reverse proxy and monitoring logs. Keep ingress below the host request limit. Use no more than 4 MB for uploads.
+
+## Rollback
+
+Pause generation and stop writes. Snapshot the current database including new revisions, approvals and encrypted credentials. Keep it intact. Roll back the application to a compatible build or restore the pre-migration backup in isolation and reconcile subsequent writes under owner review. A v1.0 application pointed at the frozen public tables cannot serve the new records. Never restore the legacy grants over an active v1.1 installation. Recheck registration, isolation, totals, document hashes and approval history before any traffic change. A configuration rollback does not restore disabled or rotated keys.
+
+## Verification and pilot
+
+### Local results, 17 December 2026
+
+| Check | Result |
+| --- | --- |
+| Python including PostgreSQL integration | 38 passed |
+| Node privacy and scoring tests | 6 passed |
+| Chromium through Playwright | 9 passed |
+| Next.js production build | Passed |
+| Git whitespace check | Passed |
+
+The integrated browser harness ran Next.js and FastAPI against a temporary PostgreSQL 17 database. It simulated the Auth identity and AI replies. The professor workflow covered course creation, redesign, rubric correction, approval, Word download, reopen and restore. A separate two-tab test recovered conflicting changes as a copy. The administrator workflow changed a budget and checked the audit record. No live database, provider key or real student submission was used.
+
+### Feature verification
+
+| Area | Implementation and evidence | Further verification |
+| --- | --- | --- |
+| Navigation | Three Home actions, example, recent work, one editor, optional course and options. Browser tests exercise creation through export. | Time first use with faculty. Check terminology and discoverability. |
+| Course profiles | Profile defaults, optional offerings, name and term required, separate workspaces. Account identifiers stay out of the normal generation payload. | Check offering labels with repeated sections and actual faculty preferences. |
+| Syllabus import | FileUpload, page and table warnings, editable preview, confirmable syllabus excerpts and course switch. Extraction uses text patterns, without OCR. | Exercise real course formats, scans and damaged tables with synthetic documents. Verify ambiguous matches manually. |
+| AI rules | Four AI modes, editable wording, examples, disclosure, explicit institution constraints and advisory prose review. | Institution must confirm wording and permitted exceptions. Ambiguous prose needs a human decision. |
+| New semester | Atomic term copy for selected templates, archive and detach. Database tests check stale reviews, copying without feedback and recovery. | Compare retained wording to the original after changing defaults. |
+| Assignment design | Goal or source, three approaches, constraints, exact phrase locks and instructor notes. Saved redesign uses comparison. | Evaluate feasibility, change rationale and quality with approved provider models. Locks check explicit text, not semantic equivalence. |
+| Scoring and feedback | Editable row controls, outcome links, percentages, points, letter bands, pass/fail, comment bank and isolated feedback. Python and JS check exact decimal totals and band coverage. | Validate local grading conventions. Confirm imported rows before approval. Unrecognized layouts require manual rows. |
+| Review and approval | Versioned findings, quotes, suggestions, independent scoring and rule checks, decisions, acknowledged gaps and transactional approval. Integration tests exercise invalid and corrected totals. | Check shortcut quality and coverage against representative assignments. Unavailable AI is reported explicitly. |
+| Section editing | Section comparisons, explicit apply or discard and stale-source rejection. | Verify a late response after an intervening edit with a slow provider. |
+| Saving and recovery | Server revisions, two-second autosave, open-tab recovery, copies, archive, trash, history and restore. Browser tests exercise two competing tabs. | Offline edits survive only while that tab stays open. |
+| Export | Student allowlist, explicit instructor switch, formatted copy, Word and browser print. Tests inspect DOCX XML and the student preview. | Visually check multi-page output and paste fidelity in the intended editor. |
+| Student drafts | Configured policy gate, per-change consent, temporary draft and feedback, quotation review before copy or download. Tests cover upload and paste and inspect local persistence. | Check provider contracts, proxy logging and deletion rules before any real draft. |
+| Access | Active identity checks, invitation trigger, isolated portal, assurance level check, suspension and serialized last-admin protection. Database tests cover owner isolation and concurrent changes. | Exercise OTP, Google, factor enrollment, recovery and suspension against staging Auth. |
+| Administration | Masked encrypted key rotation, model allowlists, feature routing, rollback, budgets, controls, metadata and audit. Browser test changes controls. Python tests use simulated key verification. | Verify credential revocation and rollback with non-production keys. |
+| Generation | Provider attempts reserved under a transaction lock, deduplication, declared routing, overall timeout budget and cancellation. Tests race two requests for one remaining slot. | Compare attempt estimates with provider invoices. Cancellation cannot recall content already transmitted. |
+| Migration | Local PostgreSQL tests build legacy fixtures, clone and restore a database snapshot and replay v11 twice. Compare originals and ownership. | Actual project schema, sensitive legacy records, backup expiry and production-sized restore remain unverified. |
+| Privacy and spending | Shared generation starts paused and student draft processing starts disabled. | Record written approvals and configure limits, data types, retention, deletion, expiry, recipients and contacts. |
+| Faculty pilot | Protocol below. Browser automation includes a 360 px viewport. | Pilot, manual assistive-technology checks and comparative ratings are pending. |
+
+### Moderated pilot
+
+Recruit twelve professors from at least three disciplines. Include six occasional AI users and six experienced users. Alternate equivalent tasks between Chalkwise and each participant’s normal workflow. Start signed in. Include generation time. Count any moderator intervention as assisted.
+
+Record only a participant code, experience group, discipline, task order, completion, elapsed time, errors, retries, help and categorical failure reasons. Do not capture teaching content or student data in telemetry. Use synthetic tasks and independent faculty reviewers blinded to product for ratings.
+
+1. Start from an existing brief. At least ten participants, including five per experience group, must draft independently in three minutes.
+2. Repair an 80/100 allocation and explain what requires judgment. At least eleven must succeed. Nobody may approve an invalid total.
+3. Change one section, recognize a stale rubric and restore the previous wording unassisted. At least ten must succeed.
+4. All twelve must export only the intended student material. At least ten must reopen their work in under 30 seconds.
+5. Compare median time to a usable package against the usual workflow. Require at least 20% improvement and no decline in blind accuracy, alignment or feasibility ratings.
+
+### Hold criteria
+
+Exercise keyboard-only operation, visible focus, screen-reader announcements, reduced motion, text and control contrast, 200% zoom, 360 px width, 48 px primary controls and table navigation. Check long documents, network interruption, duplicate submissions, failed providers, forbidden fallback, role changes, quota races, recovery and both export audiences.
+
+Hold rollout on any unresolved data-loss, privacy, authorization or scoring blocker or missed pilot target. Review failures by group, correct them and repeat affected tasks. Report the small pilot as directional evidence only.

@@ -11,6 +11,9 @@ timeouts are not a hard wall-clock deadline for the entire HTTP request.
 from __future__ import annotations
 
 import json
+from contextlib import nullcontext
+from contextvars import ContextVar
+
 import logging
 import re
 import time
@@ -22,6 +25,7 @@ import httpx
 from . import config
 from .errors import FriendlyError
 
+governed = ContextVar("governed", default=False)
 log = logging.getLogger("chalkwise.ai")
 
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
@@ -91,27 +95,58 @@ def extract_json(text: str) -> dict:
 # Gemini (google-genai SDK)
 # --------------------------------------------------------------------------- #
 
+
 def _classify_status(status: int, message: str) -> str:
     # Explicit HTTP status takes precedence over words echoed from user content.
     known = {
-        401: "auth", 403: "auth", 404: "not_found", 429: "rate_limit",
-        500: "unavailable", 502: "unavailable", 503: "unavailable", 504: "unavailable",
+        401: "auth",
+        403: "auth",
+        404: "not_found",
+        429: "rate_limit",
+        500: "unavailable",
+        502: "unavailable",
+        503: "unavailable",
+        504: "unavailable",
     }
     if status in known:
         return known[status]
     msg = message.lower()
-    if status == 429 or "resource_exhausted" in msg or "quota" in msg or "rate limit" in msg:
+    if (
+        status == 429
+        or "resource_exhausted" in msg
+        or "quota" in msg
+        or "rate limit" in msg
+    ):
         return "rate_limit"
-    if status in (401, 403) or "api key not valid" in msg or "permission" in msg or "invalid api key" in msg:
+    if (
+        status in (401, 403)
+        or "api key not valid" in msg
+        or "permission" in msg
+        or "invalid api key" in msg
+    ):
         return "auth"
-    if status == 404 or "not found" in msg or "decommissioned" in msg or "model_not_found" in msg or "no longer available" in msg:
+    if (
+        status == 404
+        or "not found" in msg
+        or "decommissioned" in msg
+        or "model_not_found" in msg
+        or "no longer available" in msg
+    ):
         return "not_found"
     if status in (500, 502, 503, 504) or "overloaded" in msg or "unavailable" in msg:
         return "unavailable"
     return "other"
 
 
-def call_gemini(api_key: str, model: str, system: str, user: str, timeout_s: float, *, response_schema: dict | None = None) -> str:
+def call_gemini(
+    api_key: str,
+    model: str,
+    system: str,
+    user: str,
+    timeout_s: float,
+    *,
+    response_schema: dict | None = None,
+) -> str:
     from google import genai
     from google.genai import errors as genai_errors
     from google.genai import types
@@ -127,7 +162,9 @@ def call_gemini(api_key: str, model: str, system: str, user: str, timeout_s: flo
 
     def build_config(with_thinking: bool) -> types.GenerateContentConfig:
         kwargs = dict(
-            http_options=types.HttpOptions(timeout=max(1, int(_remaining(deadline) * 1000))),
+            http_options=types.HttpOptions(
+                timeout=max(1, int(_remaining(deadline) * 1000))
+            ),
             system_instruction=system,
             response_mime_type="application/json",
             temperature=0.6,
@@ -157,19 +194,30 @@ def call_gemini(api_key: str, model: str, system: str, user: str, timeout_s: flo
             return run(with_thinking=True)
         except genai_errors.ClientError as exc:
             # Some models reject a thinking setting; retry once without it.
-            if exc.code == 400 and model.startswith(("gemini-3", "gemini-2.5-flash")) and "think" in str(exc).lower():
+            if (
+                not governed.get()
+                and exc.code == 400
+                and model.startswith(("gemini-3", "gemini-2.5-flash"))
+                and "think" in str(exc).lower()
+            ):
                 return run(with_thinking=False)
             raise
     except ProviderError:
         raise
     except genai_errors.APIError as exc:
-        raise ProviderError(_classify_status(int(exc.code or 0), str(exc)), str(exc)) from exc
+        raise ProviderError(
+            _classify_status(int(exc.code or 0), str(exc)), str(exc)
+        ) from exc
     except httpx.TimeoutException as exc:
         raise ProviderError("timeout", str(exc)) from exc
     except Exception as exc:  # network errors and anything unexpected
         message = str(exc)
         # SDK versions may use httpx2; its timeout exceptions need not have a message.
-        if "timeout" in type(exc).__name__.lower() or "timed out" in message.lower() or "timeout" in message.lower():
+        if (
+            "timeout" in type(exc).__name__.lower()
+            or "timed out" in message.lower()
+            or "timeout" in message.lower()
+        ):
             raise ProviderError("timeout", message) from exc
         raise ProviderError("other", f"{type(exc).__name__}: {message}") from exc
     finally:
@@ -183,7 +231,10 @@ def call_gemini(api_key: str, model: str, system: str, user: str, timeout_s: flo
 # Groq (OpenAI-compatible HTTP API, called with httpx to keep the bundle small)
 # --------------------------------------------------------------------------- #
 
-def call_groq(api_key: str, model: str, system: str, user: str, timeout_s: float) -> str:
+
+def call_groq(
+    api_key: str, model: str, system: str, user: str, timeout_s: float
+) -> str:
     deadline = time.monotonic() + timeout_s
     payload: dict = {
         "model": model,
@@ -201,11 +252,13 @@ def call_groq(api_key: str, model: str, system: str, user: str, timeout_s: float
     headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
 
     def post(body: dict) -> httpx.Response:
-        return httpx.post(GROQ_URL, json=body, headers=headers, timeout=_remaining(deadline))
+        return httpx.post(
+            GROQ_URL, json=body, headers=headers, timeout=_remaining(deadline)
+        )
 
     try:
         response = post(payload)
-        if _json_mode_rejected(response):
+        if not governed.get() and _json_mode_rejected(response):
             # JSON mode can fail validation on long answers; retry in plain mode
             # (the prompt still asks for JSON and we parse it ourselves).
             payload.pop("response_format")
@@ -216,7 +269,9 @@ def call_groq(api_key: str, model: str, system: str, user: str, timeout_s: float
         raise ProviderError("unavailable", str(exc)) from exc
 
     if response.status_code != 200:
-        raise ProviderError(_classify_status(response.status_code, response.text), response.text)
+        raise ProviderError(
+            _classify_status(response.status_code, response.text), response.text
+        )
 
     try:
         text = response.json()["choices"][0]["message"]["content"]
@@ -261,9 +316,17 @@ CALLERS = {
 # Fallback chain
 # --------------------------------------------------------------------------- #
 
+
 def generate_json(
-    system: str, user: str, keys: Keys, validate: Callable[[dict], dict],
-    *, provider_order: list[str] | None = None, gemini_schema: dict | None = None,
+    system: str,
+    user: str,
+    keys: Keys,
+    validate: Callable[[dict], dict],
+    *,
+    guard=None,
+    models_by_provider=None,
+    provider_order: list[str] | None = None,
+    gemini_schema: dict | None = None,
 ) -> Result:
     """Return validated JSON from the first model that succeeds."""
     started = time.monotonic()
@@ -272,20 +335,23 @@ def generate_json(
 
     plan: list[tuple[str, str, str]] = []
     seen: set[tuple[str, str]] = set()
-    for provider in config.provider_order() if provider_order is None else provider_order:
+    for provider in (
+        config.provider_order() if provider_order is None else provider_order
+    ):
         key = keys.gemini if provider == "gemini" else keys.groq
         if not key:
             continue
-        models = config.gemini_models() if provider == "gemini" else config.groq_models()
-        for model in models:
+        models = (
+            config.gemini_models() if provider == "gemini" else config.groq_models()
+        )
+        for model in (models_by_provider or {}).get(provider, models):
             if (provider, model) not in seen:
                 seen.add((provider, model))
                 plan.append((provider, model, key))
 
     if not plan:
         raise FriendlyError(
-            "The writing assistant isn't connected yet. Add a free key in Settings, "
-            "or ask the person who installed Chalkwise to add one.",
+            "No eligible model is configured. Contact support or continue editing.",
             status_code=503,
             code="no_ai_key",
         )
@@ -303,19 +369,50 @@ def generate_json(
         t0 = time.monotonic()
         stage = "provider"
         try:
-            options = {"response_schema": gemini_schema} if provider == "gemini" and gemini_schema is not None else {}
-            text = CALLERS[provider](key, model, system, user, timeout_s, **options)
-            stage = "json"
-            data = extract_json(text)
-            stage = "validation"
-            data = validate(data)
-            attempts.append(Attempt(provider, model, "ok", round(time.monotonic() - t0, 2)))
-            log.info("generation ok provider=%s model=%s attempts=%s", provider, model, len(attempts))
+            options = (
+                {"response_schema": gemini_schema}
+                if provider == "gemini" and gemini_schema is not None
+                else {}
+            )
+            with guard(provider, model) if guard else nullcontext():
+                if time.monotonic() - started >= budget:
+                    raise ProviderError("timeout")
+                text = CALLERS[provider](
+                    key,
+                    model,
+                    system,
+                    user,
+                    min(timeout_s, max(0.01, budget - (time.monotonic() - started))),
+                    **options,
+                )
+                if time.monotonic() - started >= budget:
+                    raise ProviderError("timeout")
+                stage = "json"
+                data = extract_json(text)
+                stage = "validation"
+                data = validate(data)
+            attempts.append(
+                Attempt(provider, model, "ok", round(time.monotonic() - t0, 2))
+            )
+            log.info(
+                "generation ok provider=%s model=%s attempts=%s",
+                provider,
+                model,
+                len(attempts),
+            )
             return Result(data=data, provider=provider, model=model, attempts=attempts)
         except ProviderError as exc:
-            attempts.append(Attempt(provider, model, exc.kind, round(time.monotonic() - t0, 2)))
+            attempts.append(
+                Attempt(provider, model, exc.kind, round(time.monotonic() - t0, 2))
+            )
             # Provider errors can echo prompts, drafts, keys or generated text.
-            log.warning("provider=%s model=%s failed kind=%s stage=%s", provider, model, exc.kind, stage)
+            log.warning(
+                "provider=%s model=%s failed kind=%s stage=%s",
+                provider,
+                model,
+                exc.kind,
+                stage,
+            )
             if exc.kind == "auth":
                 # A bad key fails for every model of that provider.
                 skip_provider.add(provider)

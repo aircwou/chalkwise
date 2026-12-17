@@ -46,7 +46,13 @@ def parse_blocks(text: str) -> list[dict]:
             continue
         if m := _HEADING.match(line.strip()):
             flush_paragraph()
-            blocks.append({"type": "heading", "level": len(m.group(1)), "text": m.group(2).strip()})
+            blocks.append(
+                {
+                    "type": "heading",
+                    "level": len(m.group(1)),
+                    "text": m.group(2).strip(),
+                }
+            )
         elif m := _CHECK.match(line):
             add_item("checks", m.group(2).strip())
         elif m := _BULLET.match(line):
@@ -84,6 +90,7 @@ def plain_text(text: str) -> str:
 # Reading uploads
 # --------------------------------------------------------------------------- #
 
+
 def _tidy(text: str) -> str:
     text = text.replace("\x00", "")
     text = re.sub(r"[ \t]+\n", "\n", text)
@@ -101,12 +108,18 @@ def extract_text(filename: str, data: bytes) -> dict:
             "file_too_large",
         )
     if not data:
-        raise FriendlyError("That file looks empty. Please choose another file.", 400, "empty_file")
+        raise FriendlyError(
+            "That file looks empty. Please choose another file.", 400, "empty_file"
+        )
 
+    warnings = []
     if name.endswith(".pdf"):
-        text = _read_pdf(data)
+        text = _read_pdf(data, warnings)
+        warnings.append("Verify table order against the PDF.")
     elif name.endswith(".docx"):
         text = _read_docx(data)
+        if " | " in text:
+            warnings.append("Tables were flattened. Verify columns and missing cells.")
     elif name.endswith(".txt") or name.endswith(".md"):
         text = data.decode("utf-8", errors="replace")
     elif name.endswith(".doc"):
@@ -117,7 +130,9 @@ def extract_text(filename: str, data: bytes) -> dict:
             "old_doc",
         )
     else:
-        raise FriendlyError("Please upload a PDF (.pdf) or Word (.docx) file.", 400, "unsupported_file")
+        raise FriendlyError(
+            "Please upload a PDF (.pdf) or Word (.docx) file.", 400, "unsupported_file"
+        )
 
     text = _tidy(text)
     if len(text) < 20:
@@ -128,10 +143,15 @@ def extract_text(filename: str, data: bytes) -> dict:
             "no_text",
         )
     truncated = len(text) > config.MAX_EXTRACTED_CHARS
-    return {"text": text[: config.MAX_EXTRACTED_CHARS], "truncated": truncated, "characters": len(text)}
+    return {
+        "warnings": warnings,
+        "text": text[: config.MAX_EXTRACTED_CHARS],
+        "truncated": truncated,
+        "characters": len(text),
+    }
 
 
-def _read_pdf(data: bytes) -> str:
+def _read_pdf(data: bytes, warnings) -> str:
     from pypdf import PdfReader
     from pypdf.errors import PdfReadError
 
@@ -148,13 +168,25 @@ def _read_pdf(data: bytes) -> str:
                 ) from exc
         pages = []
         for page in reader.pages[: config.MAX_PDF_PAGES]:
-            pages.append(page.extract_text() or "")
+            try:
+                text = page.extract_text() or ""
+            except Exception:
+                text = ""
+            if not text.strip():
+                warnings.append(
+                    f"Page {len(pages) + 1} unreadable. Paste the missing text."
+                )
+            pages.append(text)
+        if len(reader.pages) > len(pages):
+            warnings.append("Page limit reached. Add remaining pages separately.")
         return "\n\n".join(pages)
     except FriendlyError:
         raise
     except (PdfReadError, ValueError, KeyError, TypeError) as exc:
         raise FriendlyError(
-            "We couldn't open that PDF. Please try another copy or paste the text instead.", 400, "pdf_error"
+            "We couldn't open that PDF. Please try another copy or paste the text instead.",
+            400,
+            "pdf_error",
         ) from exc
 
 
@@ -270,17 +302,31 @@ def _add_rubric(document, rubric: dict) -> None:
     from docx.enum.table import WD_TABLE_ALIGNMENT
     from docx.shared import Pt
 
-    headers = ["Criteria", "Excellent", "Good", "Needs Work", rubric.get("points_label") or "Points"]
+    headers = [
+        "Criteria",
+        *rubric.get("levels", ["Excellent", "Good", "Needs Work"]),
+        rubric.get("points_label") or "Points",
+    ]
     criteria = rubric.get("criteria") or []
     table = document.add_table(rows=1, cols=len(headers))
+    from docx.oxml import OxmlElement
+
+    table.rows[0]._tr.get_or_add_trPr().append(OxmlElement("w:tblHeader"))
     table.style = "Table Grid"
     table.alignment = WD_TABLE_ALIGNMENT.CENTER
     for cell, label in zip(table.rows[0].cells, headers):
         cell.text = ""
-        _add_runs(cell.paragraphs[0], label, size=10, color=(0xFF, 0xFF, 0xFF), force_bold=True)
+        _add_runs(
+            cell.paragraphs[0],
+            label,
+            size=10,
+            color=(0xFF, 0xFF, 0xFF),
+            force_bold=True,
+        )
         _set_cell_shading(cell, NAVY_HEX)
     for row_data in criteria:
         cells = table.add_row().cells
+        table.rows[-1]._tr.get_or_add_trPr().append(OxmlElement("w:cantSplit"))
         values = [
             row_data.get("name", ""),
             row_data.get("excellent", ""),
@@ -309,7 +355,9 @@ def build_docx(material: dict) -> bytes:
         raise FriendlyError("There is nothing to download yet.", 400, "empty_material")
 
     document = Document()
-    has_rubric = any(isinstance(s, dict) and s.get("kind") == "rubric" for s in sections)
+    has_rubric = any(
+        isinstance(s, dict) and s.get("kind") == "rubric" for s in sections
+    )
     page = document.sections[0]
     if has_rubric:
         # Landscape gives a five-column rubric room to breathe.
@@ -330,7 +378,11 @@ def build_docx(material: dict) -> bytes:
     course = str(material.get("course_name") or "").strip()[:160]
     document.add_heading(title, level=0)
     meta = document.add_paragraph()
-    meta_text = f"{course}  ·  {date.today().strftime('%d %B %Y')}" if course else date.today().strftime("%d %B %Y")
+    meta_text = (
+        f"{course}  ·  {date.today().strftime('%d %B %Y')}"
+        if course
+        else date.today().strftime("%d %B %Y")
+    )
     run = meta.add_run(meta_text)
     run.font.color.rgb = RGBColor(0x47, 0x55, 0x69)
     run.font.size = Pt(10)
@@ -345,7 +397,9 @@ def build_docx(material: dict) -> bytes:
             _add_text_section(document, str(section.get("content") or ""))
 
     footer = page.footer.paragraphs[0]
-    footer_run = footer.add_run("Prepared with Chalkwise. Please review before sharing with students.")
+    footer_run = footer.add_run(
+        "Prepared with Chalkwise. Please review before sharing with students."
+    )
     footer_run.font.size = Pt(8)
     footer_run.font.color.rgb = RGBColor(0x64, 0x74, 0x8B)
 

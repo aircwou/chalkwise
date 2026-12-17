@@ -6,10 +6,22 @@ import Icon from "./Icons";
 import Notice from "./Notice";
 
 const FEATURES = [
-  ["shield", "Make assignments AI-proof", "Redesign any assignment in one click."],
-  ["table", "Grade faster, fairly", "Clear rubrics and ready-to-paste comments."],
-  ["scroll", "Clear AI rules", "A syllabus policy and Day-1 script."],
-  ["lightbulb", "Save prep time", "Engaging openers for tomorrow's class."],
+  [
+    "scroll",
+    "Design an assignment",
+    "Start with a learning goal or revise an existing brief.",
+  ],
+  [
+    "table",
+    "Create a rubric",
+    "Edit criteria and check the total as you work.",
+  ],
+  ["shield", "Review an assessment", "Find issues and decide what to change."],
+  [
+    "lightbulb",
+    "Preview and share",
+    "Check the student copy before exporting.",
+  ],
 ];
 
 export default function SignIn() {
@@ -24,20 +36,25 @@ export default function SignIn() {
     setError("");
     const address = email.trim();
     if (!/^\S+@\S+\.\S+$/.test(address)) {
-      setError("Please type your full email address, for example name@university.edu.");
+      setError(
+        "Please type your full email address, for example name@university.edu.",
+      );
       return;
     }
     setBusy(true);
     const { error: sendError } = await getSupabase().auth.signInWithOtp({
       email: address,
-      options: { emailRedirectTo: window.location.origin, shouldCreateUser: true },
+      options: {
+        emailRedirectTo: window.location.origin,
+        shouldCreateUser: true,
+      },
     });
     setBusy(false);
     if (sendError) {
       setError(
         sendError.status === 429
           ? "We just sent you an email. Please wait a minute before asking for another one."
-          : "We couldn't send the email. Please check the address and try again."
+          : "We couldn't send the email. Check your email address and invitation, then retry.",
       );
       return;
     }
@@ -53,9 +70,16 @@ export default function SignIn() {
       return;
     }
     setBusy(true);
-    const { error: verifyError } = await getSupabase().auth.verifyOtp({ email: email.trim(), token, type: "email" });
+    const { error: verifyError } = await getSupabase().auth.verifyOtp({
+      email: email.trim(),
+      token,
+      type: "email",
+    });
     setBusy(false);
-    if (verifyError) setError("That code didn't work. It may have expired — please ask for a new email.");
+    if (verifyError)
+      setError(
+        "That code didn't work. It may have expired — please ask for a new email.",
+      );
   }
 
   async function google() {
@@ -64,7 +88,10 @@ export default function SignIn() {
       provider: "google",
       options: { redirectTo: window.location.origin },
     });
-    if (oauthError) setError("Google sign-in isn't available right now. Please use your email instead.");
+    if (oauthError)
+      setError(
+        "Google sign-in isn't available right now. Please use your email instead.",
+      );
   }
 
   return (
@@ -74,8 +101,9 @@ export default function SignIn() {
           Teaching help that feels calm and simple.
         </h1>
         <p className="mt-5 text-lg text-muted">
-          Chalkwise is made for busy professors. Pick a task, paste your course information, press one button, and
-          copy or download the result. No technical knowledge needed.
+          Chalkwise is made for busy professors. Pick a task, paste your course
+          information, press one button, and copy or download the result. No
+          technical knowledge needed.
         </p>
         <ul className="mt-8 grid gap-4 sm:grid-cols-2">
           {FEATURES.map(([icon, title, text]) => (
@@ -96,9 +124,12 @@ export default function SignIn() {
         {stage === "email" ? (
           <>
             <h2 id="signin-title" className="text-2xl font-bold">
-              Sign in or create your free account
+              Sign in to Chalkwise
             </h2>
-            <p className="mt-2 text-muted">No password to remember. We'll email you instructions to sign in.</p>
+            <p className="mt-2 text-muted">
+              Use your existing account or an email approved by your
+              institution.
+            </p>
             <form onSubmit={sendLink} className="mt-6 space-y-4" noValidate>
               <div>
                 <label htmlFor="email" className="field-label">
@@ -117,16 +148,28 @@ export default function SignIn() {
                 />
               </div>
               {error ? <Notice tone="error">{error}</Notice> : null}
-              <button type="submit" className="btn btn-primary btn-big w-full" disabled={busy}>
+              <button
+                type="submit"
+                className="btn btn-primary btn-big w-full"
+                disabled={busy}
+              >
                 {busy ? "Sending…" : "Send sign-in email"}
               </button>
             </form>
             {GOOGLE_SIGN_IN_ENABLED ? (
               <>
-                <div className="my-6 flex items-center gap-3 text-muted" aria-hidden="true">
-                  <span className="h-px flex-1 bg-line" /> or <span className="h-px flex-1 bg-line" />
+                <div
+                  className="my-6 flex items-center gap-3 text-muted"
+                  aria-hidden="true"
+                >
+                  <span className="h-px flex-1 bg-line" /> or{" "}
+                  <span className="h-px flex-1 bg-line" />
                 </div>
-                <button type="button" onClick={google} className="btn btn-secondary w-full">
+                <button
+                  type="button"
+                  onClick={google}
+                  className="btn btn-secondary w-full"
+                >
                   Continue with Google
                 </button>
               </>
@@ -138,10 +181,13 @@ export default function SignIn() {
               Check your email
             </h2>
             <p className="mt-3" role="status">
-              We sent an email to <strong>{email.trim()}</strong>. If it contains a sign-in link, click it to continue.
+              We sent an email to <strong>{email.trim()}</strong>. If it
+              contains a sign-in link, click it to continue.
             </p>
             <details className="mt-4">
-              <summary className="cursor-pointer font-semibold text-navy">My email includes a sign-in code</summary>
+              <summary className="cursor-pointer font-semibold text-navy">
+                My email includes a sign-in code
+              </summary>
               <form onSubmit={verifyCode} className="mt-5 space-y-4" noValidate>
                 <div>
                   <label htmlFor="code" className="field-label">
@@ -158,7 +204,11 @@ export default function SignIn() {
                   />
                 </div>
                 {error ? <Notice tone="error">{error}</Notice> : null}
-                <button type="submit" className="btn btn-primary btn-big w-full" disabled={busy}>
+                <button
+                  type="submit"
+                  className="btn btn-primary btn-big w-full"
+                  disabled={busy}
+                >
                   {busy ? "Checking…" : "Sign in with this code"}
                 </button>
               </form>
@@ -174,7 +224,9 @@ export default function SignIn() {
             >
               Use a different email
             </button>
-            <p className="mt-4 text-sm text-muted">Can't find it? Check your spam or “Promotions” folder.</p>
+            <p className="mt-4 text-sm text-muted">
+              Can't find it? Check your spam or “Promotions” folder.
+            </p>
           </>
         )}
       </section>

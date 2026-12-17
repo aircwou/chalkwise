@@ -34,7 +34,9 @@ export function parseBlocks(text) {
     else blocks.push({ type, items: [value] });
   };
 
-  for (const raw of String(text ?? "").replace(/\r\n/g, "\n").split("\n")) {
+  for (const raw of String(text ?? "")
+    .replace(/\r\n/g, "\n")
+    .split("\n")) {
     const line = raw.replace(/\s+$/, "");
     if (!line.trim()) {
       flush();
@@ -113,7 +115,9 @@ export function contentToPlain(text) {
         out.push(block.items.map((i) => `• ${inlinePlain(i)}`).join("\n"));
         break;
       case "numbers":
-        out.push(block.items.map((i, n) => `${n + 1}. ${inlinePlain(i)}`).join("\n"));
+        out.push(
+          block.items.map((i, n) => `${n + 1}. ${inlinePlain(i)}`).join("\n"),
+        );
         break;
       case "checks":
         out.push(block.items.map((i) => `☐ ${inlinePlain(i)}`).join("\n"));
@@ -135,11 +139,16 @@ const LEVELS = [
 ];
 
 export function rubricHeaders(rubric) {
-  return ["Criteria", ...LEVELS.map(([, label]) => label), rubric?.points_label || "Points"];
+  return [
+    "Criteria",
+    ...(rubric.levels || LEVELS.map(([, label]) => label)),
+    rubric?.points_label || "Points",
+  ];
 }
 
 export function rubricToHtml(rubric) {
-  const cell = "border:1px solid #94a3b8;padding:8px;vertical-align:top;text-align:left";
+  const cell =
+    "border:1px solid #94a3b8;padding:8px;vertical-align:top;text-align:left";
   const head = `${cell};background:#1b2a4a;color:#ffffff;font-weight:bold`;
   const headers = rubricHeaders(rubric)
     .map((h) => `<th scope="col" style="${head}">${escapeHtml(h)}</th>`)
@@ -148,8 +157,10 @@ export function rubricToHtml(rubric) {
     .map(
       (row) =>
         `<tr><th scope="row" style="${cell};background:#eef1f6;font-weight:bold">${inlineHtml(row.name)}</th>${LEVELS.map(
-          ([key]) => `<td style="${cell}">${inlineHtml(row[key])}</td>`
-        ).join("")}<td style="${cell};white-space:nowrap">${inlineHtml(row.points)}</td></tr>`
+          ([key]) => `<td style="${cell}">${inlineHtml(row[key])}</td>`,
+        ).join(
+          "",
+        )}<td style="${cell};white-space:nowrap">${inlineHtml(row.points)}</td></tr>`,
     )
     .join("");
   const total = rubric?.total
@@ -161,8 +172,11 @@ export function rubricToHtml(rubric) {
 export function rubricToPlain(rubric) {
   const lines = [];
   for (const row of rubric?.criteria || []) {
-    lines.push(`${inlinePlain(row.name)} (${rubric.points_label || "Points"}: ${inlinePlain(row.points)})`);
-    for (const [key, label] of LEVELS) lines.push(`  ${label}: ${inlinePlain(row[key])}`);
+    lines.push(
+      `${inlinePlain(row.name)} (${rubric.points_label || "Points"}: ${inlinePlain(row.points)})`,
+    );
+    for (const [i, [key, label]] of LEVELS.entries())
+      lines.push(`  ${rubric.levels?.[i] || label}: ${inlinePlain(row[key])}`);
     lines.push("");
   }
   if (rubric?.total) lines.push(`Total: ${rubric.total}`);
@@ -172,24 +186,37 @@ export function rubricToPlain(rubric) {
 export function sectionToHtml(section, { lms = false, withTitle = true } = {}) {
   const title = withTitle ? `<h2>${escapeHtml(section.title)}</h2>\n` : "";
   const body =
-    section.kind === "rubric" ? rubricToHtml(section.rubric) : contentToHtml(section.content, { lms });
+    section.kind === "rubric"
+      ? rubricToHtml(section.rubric)
+      : contentToHtml(section.content, { lms });
   return title + body;
 }
 
 export function sectionToPlain(section, { withTitle = true } = {}) {
   const title = withTitle ? `${section.title.toUpperCase()}\n\n` : "";
-  const body = section.kind === "rubric" ? rubricToPlain(section.rubric) : contentToPlain(section.content);
+  const body =
+    section.kind === "rubric"
+      ? rubricToPlain(section.rubric)
+      : contentToPlain(section.content);
   return title + body;
 }
 
 export function materialToHtml(material, opts = {}) {
   const head = `<h1>${escapeHtml(material.title)}</h1>${
-    material.course_name ? `<p><em>${escapeHtml(material.course_name)}</em></p>` : ""
+    material.course_name
+      ? `<p><em>${escapeHtml(material.course_name)}</em></p>`
+      : ""
   }`;
-  return head + (material.sections || []).map((s) => sectionToHtml(s, opts)).join("\n");
+  return (
+    head +
+    (material.sections || []).map((s) => sectionToHtml(s, opts)).join("\n")
+  );
 }
 
 export function materialToPlain(material) {
   const head = `${material.title}${material.course_name ? `\n${material.course_name}` : ""}`;
-  return [head, ...(material.sections || []).map((s) => sectionToPlain(s))].join("\n\n\n");
+  return [
+    head,
+    ...(material.sections || []).map((s) => sectionToPlain(s)),
+  ].join("\n\n\n");
 }

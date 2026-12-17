@@ -1,4 +1,4 @@
-"""The four Chalkwise tools: input checks, instructions for the writing
+"""Assignment and rubric generation: input checks, instructions for the writing
 assistant, answer checks, and conversion into saved "sections"."""
 
 from __future__ import annotations
@@ -58,20 +58,31 @@ class ToolPlan:
 # Helpers
 # --------------------------------------------------------------------------- #
 
-def clean_text(value, field_label: str, required: bool = True, max_chars: int = MAX_FIELD_CHARS) -> str:
+
+def clean_text(
+    value, field_label: str, required: bool = True, max_chars: int = MAX_FIELD_CHARS
+) -> str:
     text = value if isinstance(value, str) else ""
     text = text.replace("\x00", "").strip()
     if required and not text:
-        raise FriendlyError(f"Please fill in “{field_label}” first.", 400, "missing_field")
+        raise FriendlyError(
+            f"Please fill in “{field_label}” first.", 400, "missing_field"
+        )
     if len(text) > max_chars:
-        text = text[:max_chars]
+        raise FriendlyError(
+            f"{field_label} exceeds {max_chars:,} characters. Shorten it and retry.",
+            413,
+            "too_long",
+        )
     return text
 
 
 def choice(value, allowed: dict, field_label: str) -> str:
     key = str(value or "").strip()
     if key not in allowed:
-        raise FriendlyError(f"Please choose an option for “{field_label}”.", 400, "missing_choice")
+        raise FriendlyError(
+            f"Please choose an option for “{field_label}”.", 400, "missing_choice"
+        )
     return key
 
 
@@ -80,11 +91,6 @@ def need_text(data: dict, key: str, min_len: int = 40) -> str:
     if not isinstance(value, str) or len(value.strip()) < min_len:
         raise ProviderError("bad_output", f"missing or too short: {key}")
     return value.strip()
-
-
-def optional_text(data: dict, key: str) -> str:
-    value = data.get(key)
-    return value.strip() if isinstance(value, str) else ""
 
 
 def short_title(data: dict, fallback: str) -> str:
@@ -99,7 +105,10 @@ def text_section(section_id: str, title: str, content: str) -> dict:
 
 
 def course_label(inputs: dict) -> str:
-    return clean_text(inputs.get("course"), "Course", required=False, max_chars=160) or "My course"
+    return (
+        clean_text(inputs.get("course"), "Course", required=False, max_chars=160)
+        or "My course"
+    )
 
 
 # --------------------------------------------------------------------------- #
@@ -180,7 +189,9 @@ Keep the original learning outcomes, topic and approximate workload. Return JSON
         return [
             text_section("brief", "Redesigned Assignment Brief", data["brief"]),
             text_section("checklist", "Student Process Checklist", data["checklist"]),
-            text_section("questions", "3 Quick Verification Questions", data["questions"]),
+            text_section(
+                "questions", "3 Quick Verification Questions", data["questions"]
+            ),
         ]
 
     return ToolPlan(SYSTEM_PROMPT, user, validate, to_sections, lambda d: d["title"])
@@ -195,7 +206,7 @@ GRADING_SCALES = {
         "100-point scale",
         "Points",
         'The "points" for each criterion are whole numbers that add up to exactly 100. '
-        "Begin each level description with its point range in brackets, e.g. \"(23-25)\". "
+        'Begin each level description with its point range in brackets, e.g. "(23-25)". '
         'Set "total" to "100 points".',
     ),
     "af": (
@@ -217,7 +228,7 @@ GRADING_SCALES = {
 RUBRIC_CRITERION_FIELDS = ("name", "excellent", "good", "needs_work", "points")
 
 
-def rubric_response_schema(has_draft: bool) -> dict:
+def rubric_response_schema() -> dict:
     properties = {
         "title": {"type": "string"},
         "criteria": {
@@ -226,41 +237,32 @@ def rubric_response_schema(has_draft: bool) -> dict:
             "maxItems": 6,
             "items": {
                 "type": "object",
-                "properties": {key: {"type": "string"} for key in RUBRIC_CRITERION_FIELDS},
+                "properties": {
+                    key: {"type": "string"} for key in RUBRIC_CRITERION_FIELDS
+                },
                 "required": list(RUBRIC_CRITERION_FIELDS),
             },
         },
         "total": {"type": "string"},
         "feedback_bank": {"type": "string"},
     }
-    if has_draft:
-        properties["draft_feedback"] = {"type": "string"}
     return {"type": "object", "properties": properties, "required": list(properties)}
 
 
 def plan_rubric(inputs: dict) -> ToolPlan:
-    course = clean_text(inputs.get("course"), "Course", required=False, max_chars=200) or "Not specified"
-    description = clean_text(inputs.get("assignment_text"), "Assignment description or learning goal")
+    course = (
+        clean_text(inputs.get("course"), "Course", required=False, max_chars=200)
+        or "Not specified"
+    )
+    description = clean_text(
+        inputs.get("assignment_text"), "Assignment description or learning goal"
+    )
     scale_key = choice(inputs.get("scale"), GRADING_SCALES, "Grading scale")
     scale_label, points_label, scale_rules = GRADING_SCALES[scale_key]
-    draft = clean_text(inputs.get("student_draft"), "Student draft", required=False)
-
-    draft_block = (
-        f"""
-A student draft was provided (course content only; do not assume it is anonymised):
-<<<DRAFT
-{draft}
-DRAFT>>>
-- "draft_feedback": suggested feedback on this draft for the professor to review. Use
-  "### What is working" (2 specific strengths quoting or pointing to the draft),
-  "### Next steps" (3 specific, actionable improvements linked to rubric criteria), and
-  "### A question to push your thinking" (1 question). Do not give a grade or a score.
-  End with the line: "> These are suggestions only. You make the final grading decision."
-"""
-        if draft
-        else ""
-    )
-
+    if scale_key == "100" and inputs.get("target"):
+        target = clean_text(inputs["target"], "Target", max_chars=20)
+        scale_label = f"{target} marks"
+        scale_rules = f"Use numeric points without symbols totaling {target}. No implicit scoring ranges."
     user = f"""
 Task: build a grading rubric and a reusable feedback bank.
 
@@ -285,7 +287,6 @@ Return JSON with these keys:
   Blackboard or Moodle. Each starts with a bold label (e.g. "**Strong evidence:**"), is
   encouraging and specific, and contains a [bracketed placeholder] for the professor to
   fill in. Cover both praise and next steps.
-{draft_block}
 """.strip()
 
     def validate(data: dict) -> dict:
@@ -314,185 +315,47 @@ Return JSON with these keys:
                 "total": str(total).strip() if total else "",
             },
             "feedback_bank": need_text(data, "feedback_bank", 120),
-            "draft_feedback": need_text(data, "draft_feedback") if draft else "",
         }
 
     def to_sections(data: dict) -> list[dict]:
         sections = [
-            {"id": "rubric", "title": "Grading Rubric", "kind": "rubric", "rubric": data["rubric"]},
-            text_section("feedback_bank", "Reusable Feedback Bank", data["feedback_bank"]),
+            {
+                "id": "rubric",
+                "title": "Grading Rubric",
+                "kind": "rubric",
+                "rubric": data["rubric"],
+            },
+            text_section(
+                "feedback_bank", "Reusable Feedback Bank", data["feedback_bank"]
+            ),
         ]
-        if data.get("draft_feedback"):
-            sections.append(
-                text_section("draft_feedback", "Suggested Feedback on This Draft", data["draft_feedback"])
-            )
         return sections
 
-    return ToolPlan(SYSTEM_PROMPT, user, validate, to_sections, lambda d: d["title"], gemini_schema=rubric_response_schema(bool(draft)))
+    return ToolPlan(
+        SYSTEM_PROMPT,
+        user,
+        validate,
+        to_sections,
+        lambda d: d["title"],
+        gemini_schema=rubric_response_schema(),
+    )
 
 
 # --------------------------------------------------------------------------- #
-# 3. Syllabus AI Policy Generator
-# --------------------------------------------------------------------------- #
-
-PERMISSION_LEVELS = {
-    "1": (
-        "Strictly prohibited",
-        "Students may not use generative AI tools (chatbots, AI writing or image tools) for any "
-        "graded work in this course. Ordinary spell-check is fine. Approved accessibility "
-        "accommodations arranged through the university's disability or accessibility office "
-        "still apply.",
-    ),
-    "2": (
-        "Allowed for brainstorming and grammar only",
-        "Students may use AI to brainstorm or explore ideas before they start, and to check "
-        "grammar and spelling at the end. All analysis, argument, structure and wording must be "
-        "the student's own. Any use must be disclosed.",
-    ),
-    "3": (
-        "Allowed as a co-pilot (must disclose)",
-        "Students may use AI as an assistant — for explanations, feedback, outlining or drafting "
-        "help — provided they disclose every use, check every fact and source themselves, and "
-        "remain fully responsible for accuracy and for the final work.",
-    ),
-    "4": (
-        "Required / integrated into the course",
-        "Some assignments require students to use AI and to critically evaluate it. Students are "
-        "assessed on their process, how they verify outputs, and their reflection. Students "
-        "should never have to enter personal data; offer a university-approved tool or an "
-        "equivalent alternative for students with privacy concerns.",
-    ),
-}
-
-TONES = {
-    "supportive": "Supportive and educational: warm, explains the reasons, invites questions.",
-    "formal": "Strict and formal: clear, firm, precise wording suitable for an official syllabus.",
-}
-
-
-def plan_policy(inputs: dict) -> ToolPlan:
-    course = clean_text(inputs.get("course"), "Course name", max_chars=200)
-    level_key = choice(inputs.get("level"), PERMISSION_LEVELS, "AI permission level")
-    tone_key = choice(inputs.get("tone"), TONES, "Tone")
-    level_label, level_rules = PERMISSION_LEVELS[level_key]
-
-    user = f"""
-Task: write a course AI policy package.
-
-Course name: {course}
-AI permission level: {level_label}
-What this level means: {level_rules}
-Tone: {TONES[tone_key]}
-
-Everything must be consistent with this permission level. Return JSON with these keys:
-- "title": "AI Policy – " followed by the course name.
-- "policy": the syllabus policy statement, ready to paste into a syllabus, 250-450 words,
-  with these "### " headings: Our Approach to AI; What Is Allowed; What Is Not Allowed;
-  How to Disclose AI Use; Why This Matters for Your Learning; If You Are Unsure. Refer to the
-  university's academic integrity policy in general terms without naming a specific
-  university. Do not mention AI-detection software.
-- "disclosure": a student AI disclosure template. Start with one sentence telling students
-  where to paste it. Then a "> " box of exactly 3 lines students fill in — tool(s) used, how
-  they used it, how they checked the result — matching this permission level (for
-  "Strictly prohibited", the box is a short declaration that no AI tools were used). Then one
-  completed example under "### Example".
-- "script": a Day-1 announcement the professor reads aloud in about 60 seconds (130-170
-  words), in a natural speaking voice, ending with an invitation to ask questions. Add a
-  "### Slide text" heading with 3 short bullet points for a single slide.
-""".strip()
-
-    def validate(data: dict) -> dict:
-        return {
-            "title": short_title(data, f"AI Policy – {course}"),
-            "policy": need_text(data, "policy", 200),
-            "disclosure": need_text(data, "disclosure", 60),
-            "script": need_text(data, "script", 150),
-        }
-
-    def to_sections(data: dict) -> list[dict]:
-        return [
-            text_section("policy", "Syllabus Policy Statement", data["policy"]),
-            text_section("disclosure", "Student AI Disclosure Template", data["disclosure"]),
-            text_section("script", "Day-1 Announcement Script", data["script"]),
-        ]
-
-    return ToolPlan(SYSTEM_PROMPT, user, validate, to_sections, lambda d: d["title"])
-
-
-# --------------------------------------------------------------------------- #
-# 4. Class Prep & Engagement Booster
-# --------------------------------------------------------------------------- #
-
-CLASS_LENGTHS = {
-    "50": "50 minutes",
-    "75": "75 minutes",
-    "90": "90 minutes or longer",
-}
-
-
-def plan_prep(inputs: dict) -> ToolPlan:
-    course = clean_text(inputs.get("course"), "Course", required=False, max_chars=200) or "Not specified"
-    topic = clean_text(inputs.get("topic_text"), "Today's topic or reading")
-    length_key = choice(inputs.get("class_length"), CLASS_LENGTHS, "Class length")
-
-    user = f"""
-Task: prepare an engaging class session.
-
-Course: {course}
-Class length: {CLASS_LENGTHS[length_key]}
-Today's topic, reading or case summary (course content only):
-<<<TOPIC
-{topic}
-TOPIC>>>
-
-Return JSON with these keys:
-- "title": a short title for today's session (max 10 words).
-- "hook": a 10-minute active-learning opener (a quick debate, poll, or real-world dilemma)
-  tied directly to today's topic. Include: the activity name as a "### " heading; a
-  minute-by-minute plan (e.g. "Minutes 0-2: ..."); the exact prompt or question to show
-  students; what the professor needs (nothing more than a board, a slide or a free poll); 2
-  debrief questions; then "### Suggested flow for the rest of a {CLASS_LENGTHS[length_key]} class"
-  with 3-5 timed bullet points.
-- "walk_in": "What students will walk in saying" — three answers students are likely to bring
-  from ChatGPT or similar tools about today's topic, under the headings "### Strong answer",
-  "### Average answer", "### Flawed answer". For each: a 2-3 sentence paraphrase in a
-  student's voice, then "**What's missing or wrong:**" and "**Ask them:**" with 2 sharp
-  follow-up questions that make students go beyond the chatbot answer.
-- "difficult": one realistic difficult moment — a skeptical, provocative or off-track comment
-  a student might make about this topic. Include the comment in quotation marks, why students
-  say it, the exact words the professor can reply with (acknowledge, redirect to evidence,
-  invite the class in), and one line on bringing the class back on track. Keep it respectful.
-""".strip()
-
-    def validate(data: dict) -> dict:
-        return {
-            "title": short_title(data, "Class session plan"),
-            "hook": need_text(data, "hook", 150),
-            "walk_in": need_text(data, "walk_in", 150),
-            "difficult": need_text(data, "difficult", 100),
-        }
-
-    def to_sections(data: dict) -> list[dict]:
-        return [
-            text_section("hook", "10-Minute Active Learning Hook", data["hook"]),
-            text_section("walk_in", "What Students Will Walk In Saying", data["walk_in"]),
-            text_section("difficult", "Difficult Question Rehearsal", data["difficult"]),
-        ]
-
-    return ToolPlan(SYSTEM_PROMPT, user, validate, to_sections, lambda d: d["title"])
-
-
+# Active generation plans
 TOOLS: dict[str, Callable[[dict], ToolPlan]] = {
     "assignment": plan_assignment,
     "rubric": plan_rubric,
-    "policy": plan_policy,
-    "prep": plan_prep,
 }
 
 
 def build_plan(tool: str, inputs: dict) -> ToolPlan:
     if tool not in TOOLS:
-        raise FriendlyError("Please choose one of the four tools on the home page.", 400, "unknown_tool")
+        raise FriendlyError(
+            "Please choose a task on the home page.", 400, "unknown_tool"
+        )
     if not isinstance(inputs, dict):
-        raise FriendlyError("Something was missing from the form. Please try again.", 400, "bad_inputs")
+        raise FriendlyError(
+            "Something was missing from the form. Please try again.", 400, "bad_inputs"
+        )
     return TOOLS[tool](inputs)

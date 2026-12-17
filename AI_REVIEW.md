@@ -1,3 +1,5 @@
+> Historical v1.0 review. For v1.1 routing, data boundaries and verification, use [the current runbook](DEPLOYMENT.md).
+
 # AI utilization and student-draft privacy review
 
 Reviewed 2026-12-15. Scope: all provider entry points, prompts, input/upload/storage paths, fallback, validation, and costs visible in this repository. Provider responses and Supabase writes were mocked during validation; no live AI requests or production data changes were made.

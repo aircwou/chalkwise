@@ -1,145 +1,311 @@
 "use client";
-
-import Link from "next/link";
 import { useEffect, useState } from "react";
-import { useAuth } from "@/components/AuthProvider";
-import Icon from "@/components/Icons";
-import Tour from "@/components/Tour";
-import { getSupabase } from "@/lib/supabase";
-import { KEYS, readStore, writeStore } from "@/lib/storage";
-import { SAMPLE_COURSE, TOOLS, toolLabel } from "@/lib/tools";
-import { useMaterials } from "@/lib/useMaterials";
-
-const TOUR_STEPS = [
-  {
-    target: "cards",
-    title: "Your four helpers",
-    text: "Each big card is one task. Click a card, fill in a short form, and press one button. That's all.",
-  },
-  {
-    target: "sample",
-    title: "Nervous? Try the sample first",
-    text: "We've prepared a sample course, BUS 101: Intro to Strategy. Click a sample button and everything is filled in for you — just press the big button.",
-  },
-  {
-    target: "saved",
-    title: "Your work is kept safe",
-    text: "Anything you save goes into “My Saved Materials”, organised by course. You can edit, copy or download it later.",
-  },
-];
-
-function greeting() {
-  const hour = new Date().getHours();
-  if (hour < 12) return "Good morning";
-  if (hour < 18) return "Good afternoon";
-  return "Good evening";
-}
-
-export default function Dashboard() {
-  const { user } = useAuth();
-  const { materials } = useMaterials();
-  const [showTour, setShowTour] = useState(false);
-  const [hello, setHello] = useState("Welcome");
-
-  useEffect(() => {
-    setHello(greeting());
-    const done = readStore(KEYS.tourDone, false) || user?.user_metadata?.chalkwise_tour_done;
-    if (!done) setShowTour(true);
-  }, [user]);
-
-  function finishTour() {
-    setShowTour(false);
-    writeStore(KEYS.tourDone, true);
-    getSupabase()
-      ?.auth.updateUser({ data: { chalkwise_tour_done: true } })
-      .catch(() => {});
+import { api } from "@/lib/api";
+import {
+  Courses,
+  Group,
+  Field,
+  Button,
+  label,
+  post,
+} from "@/components/Fields";
+import { inputsForStorage } from "@/lib/privacy";
+import Editor from "@/components/Editor";
+import Admin from "@/components/Admin";
+const actions = {
+  assignment: "Design an assignment",
+  rubric: "Create a rubric",
+  review: "Review an assessment",
+};
+export default function Page() {
+  const [me, account] = useState(),
+    [courses, list] = useState([]),
+    [items, show] = useState([]),
+    [page, go] = useState("home"),
+    [tabs, open] = useState([]),
+    [error, warn] = useState(""),
+    [q, search] = useState(""),
+    [status, filter] = useState(""),
+    [more, next] = useState(false),
+    [personal, key] = useState({ provider: "gemini" });
+  async function run(fn) {
+    warn("");
+    try {
+      return await fn();
+    } catch (e) {
+      warn(e.message);
+    }
   }
-
-  const recent = materials.slice(0, 3);
-
+  async function load(offset = 0, query = q, filter = status) {
+    const r = await api(
+      "/api/materials?" +
+        new URLSearchParams({ offset, q: query, status: filter }),
+    );
+    show((old) => (offset ? [...old, ...r.materials] : r.materials));
+    next(r.more);
+  }
+  async function refresh() {
+    list(await api("/api/courses"));
+    await load(0, "", "");
+  }
+  function nav(p) {
+    go(p);
+    warn("");
+    window.scrollTo(0, 0);
+    if (["home", "materials", "courses"].includes(p)) {
+      search("");
+      filter("");
+      run(() => refresh());
+    }
+  }
+  function start(tool, course = null, item = null, sample = false) {
+    const id = item?.id || crypto.randomUUID();
+    open((old) =>
+      old.some((t) => t.id === id)
+        ? old
+        : [...old, { id, tool, course, item, sample }],
+    );
+    nav(id);
+  }
+  useEffect(() => {
+    run(async () => {
+      // Preserve legacy local work without exposing it to another signed-in user.
+      try {
+        const legacy = JSON.parse(localStorage.getItem("cw_draft_rubric"));
+        if (legacy)
+          localStorage.setItem(
+            "cw_draft_rubric",
+            JSON.stringify(inputsForStorage(legacy)),
+          );
+      } catch {
+        /* Browser storage may be disabled. */
+      }
+      const a = await api("/api/me");
+      account(a);
+      if (a.role === "admin") return;
+      await refresh();
+      const hash = location.hash.slice(1);
+      if (Object.hasOwn(actions, hash)) start(hash);
+      else if (["materials", "courses", "account"].includes(hash)) go(hash);
+      if (hash) history.replaceState(null, "", "/");
+    });
+  }, []);
+  if (!me) return <p role="alert">{error || "Opening workspace…"}</p>;
+  if (me.role === "admin") return <Admin me={me} />;
+  const home = page === "home";
   return (
-    <div>
-      <h1 className="text-3xl font-bold sm:text-4xl">{hello}. What would you like help with today?</h1>
-      <p className="mt-2 text-lg text-muted">Choose a card to begin. Each one takes about a minute.</p>
-
-      <ul data-tour="cards" className="mt-8 grid gap-5 md:grid-cols-2" aria-label="Chalkwise tools">
-        {TOOLS.map((tool, i) => (
-          <li key={tool.id}>
-            <Link
-              href={`/tool/${tool.id}`}
-              className="card group flex h-full flex-col gap-4 p-6 transition hover:-translate-y-0.5 hover:border-navy hover:shadow-lg sm:p-7"
-            >
-              <span className="flex items-center gap-4">
-                <span className="rounded-2xl bg-navy p-3 text-white">
-                  <Icon name={tool.icon} className="h-8 w-8" />
-                </span>
-                <span>
-                  <span className="block text-sm font-semibold uppercase tracking-wide text-gold">
-                    {i + 1}. {tool.shortName}
-                  </span>
-                  <span className="block font-serif text-2xl font-bold text-navy">{tool.name}</span>
-                </span>
-              </span>
-              <span className="text-[1.02rem] text-ink">{tool.description}</span>
-              <span className="mt-auto inline-flex items-center gap-2 font-semibold text-navy group-hover:underline">
-                Start <Icon name="arrow" className="h-5 w-5" />
-              </span>
-            </Link>
-          </li>
+    <div className="studio">
+      <nav aria-label="Workspace" className="actions no-print">
+        {["home", "courses", "materials", "account"].map((x) => (
+          <Button key={x} primary={page === x} onClick={() => nav(x)}>
+            {x[0].toUpperCase() + x.slice(1)}
+          </Button>
         ))}
-      </ul>
-
-      <section
-        data-tour="sample"
-        aria-labelledby="sample-title"
-        className="mt-8 rounded-2xl border-2 border-dashed border-gold/60 bg-gold-soft p-6"
-      >
-        <h2 id="sample-title" className="flex items-center gap-2 text-xl font-bold">
-          <Icon name="sparkle" className="h-6 w-6 text-gold" />
-          Try it with no typing: sample course “{SAMPLE_COURSE}”
-        </h2>
-        <p className="mt-2">Pick any helper below. The form opens already filled in with example course material.</p>
-        <div className="mt-4 flex flex-wrap gap-3">
-          {TOOLS.map((tool) => (
-            <Link key={tool.id} href={`/tool/${tool.id}?sample=1`} className="btn btn-secondary">
-              {tool.name}
-            </Link>
-          ))}
-        </div>
-      </section>
-
-      {recent.length ? (
-        <section aria-labelledby="recent-title" className="mt-10">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 id="recent-title" className="text-2xl font-bold">
-              Recently saved
-            </h2>
-            <Link href="/saved" className="font-semibold text-navy underline underline-offset-4">
-              See all my saved materials
-            </Link>
-          </div>
-          <ul className="mt-4 grid gap-3 md:grid-cols-3">
-            {recent.map((m) => (
-              <li key={m.id}>
-                <Link href={`/saved?open=${m.id}`} className="card block h-full p-5 hover:border-navy">
-                  <span className="block text-sm text-muted">{m.course_name}</span>
-                  <span className="mt-1 block font-bold text-navy">{m.title}</span>
-                  <span className="mt-1 block text-sm text-muted">{toolLabel(m.tool)}</span>
-                </Link>
-              </li>
+      </nav>
+      {error && <p role="alert">{error}</p>}
+      {home && (
+        <>
+          <h1>What are you working on?</h1>
+          <div className="tiles">
+            {Object.entries(actions).map(([k, name], i) => (
+              <button key={k} onClick={() => start(k)}>
+                <small>0{i + 1}</small>
+                <h2>{name} →</h2>
+                {
+                  [
+                    "Start with a goal or bring your own brief.",
+                    "Set criteria and check marks as you edit.",
+                    "Check instructions, scoring and shortcuts.",
+                  ][i]
+                }
+              </button>
             ))}
-          </ul>
-        </section>
-      ) : null}
-
-      <p className="mt-10 text-muted">
-        Want the tour again?{" "}
-        <button type="button" className="font-semibold text-navy underline underline-offset-4" onClick={() => setShowTour(true)}>
-          Show me around
-        </button>
-      </p>
-
-      {showTour ? <Tour steps={TOUR_STEPS} onFinish={finishTour} /> : null}
+          </div>
+          <Button onClick={() => start("assignment", null, null, true)}>
+            Try a worked example
+          </Button>
+          {!!tabs.length && (
+            <>
+              <h2>Open in this tab</h2>
+              <div className="actions">
+                {tabs.map((t) => (
+                  <Button key={t.id} onClick={() => nav(t.id)}>
+                    {t.item?.data.title || actions[t.tool]} ·{" "}
+                    {label(courses.find((x) => x.id === t.course))}
+                  </Button>
+                ))}
+              </div>
+            </>
+          )}
+          <h2>Recent work</h2>
+        </>
+      )}
+      {page === "courses" && <Courses {...{ courses, refresh, start, run }} />}
+      {page === "materials" && (
+        <>
+          <h1>Materials</h1>
+          <form
+            className="actions"
+            onSubmit={(e) => {
+              e.preventDefault();
+              run(() => load());
+            }}
+          >
+            <Field name="Title, course or status" value={q} set={search} />
+            <Field
+              name="Status"
+              value={status}
+              choices={["", "draft", "approved", "archived", "trash"]}
+              set={filter}
+            />
+            <Button primary>Search</Button>
+          </form>
+        </>
+      )}
+      {(home || page === "materials") && (
+        <>
+          {!items.length && <p>No matching materials yet.</p>}
+          {items.slice(0, home ? 5 : items.length).map((i) => (
+            <article key={i.id} className="actions">
+              <button
+                className="grow text-left min-h-12"
+                onClick={() =>
+                  run(async () =>
+                    start(
+                      i.tool,
+                      i.course,
+                      await api("/api/materials/" + i.id),
+                    ),
+                  )
+                }
+              >
+                <strong>{i.title}</strong>
+                <br />
+                {label(courses.find((x) => x.id === i.course))}{" "}
+                {i.legacy_course && " · Previously " + i.legacy_course} ·{" "}
+                {i.status} · {new Date(i.updated).toLocaleString()}{" "}
+                {i.stale && " · Recheck"}
+              </button>
+              {!home && (
+                <>
+                  {["trash", "archived"].includes(i.status) ? (
+                    <Button onClick={() => move(i, "draft")}>Recover</Button>
+                  ) : (
+                    <>
+                      <Button onClick={() => move(i, "archived")}>
+                        Archive
+                      </Button>
+                      <Button onClick={() => move(i, "trash")}>Trash</Button>
+                    </>
+                  )}
+                </>
+              )}
+            </article>
+          ))}
+          {!home && more && (
+            <Button onClick={() => run(() => load(items.length))}>
+              Load more
+            </Button>
+          )}
+        </>
+      )}
+      {page === "account" && (
+        <article>
+          <h1>Account settings</h1>
+          <Group
+            data={me.profile}
+            set={(profile) => account({ ...me, profile })}
+            fields={{
+              name: ["Display name"],
+              preferences: ["Teaching preferences", 4],
+            }}
+          />
+          <Button
+            primary
+            onClick={() =>
+              run(async () => {
+                await post("me", me.profile, "PATCH");
+                warn("Preferences saved.");
+              })
+            }
+          >
+            Save preferences
+          </Button>
+          {me.policy.personal && (
+            <details>
+              <summary>Personal key for this tab</summary>
+              <Field
+                name="Provider"
+                choices={["gemini", "groq"]}
+                value={personal.provider}
+                set={(provider) => key({ provider })}
+              />
+              <Field
+                type="password"
+                name="Key"
+                value={personal.key}
+                set={(v) => key({ ...personal, key: v })}
+              />
+            </details>
+          )}
+          <details>
+            <summary>Help and privacy</summary>Start on Home. Paste a brief,
+            choose a goal, then review the editable draft. Use Preview to check
+            what students will see. Your documents are private.{" "}
+            {me.policy.support}
+            <div className="actions">
+              <Button
+                onClick={() =>
+                  run(async () => {
+                    const a = document.createElement("a");
+                    a.href = URL.createObjectURL(
+                      new Blob([JSON.stringify(await api("/api/me/export"))]),
+                    );
+                    a.download = "chalkwise.json";
+                    a.click();
+                    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+                  })
+                }
+              >
+                Export my data
+              </Button>
+              <Button
+                onClick={() =>
+                  confirm(
+                    "Request deletion under institutional retention rules?",
+                  ) &&
+                  run(async () => {
+                    await post("me", { delete: true }, "PATCH");
+                    warn("Deletion requested.");
+                  })
+                }
+              >
+                Request deletion
+              </Button>
+            </div>
+          </details>
+        </article>
+      )}
+      {tabs.map((t) => (
+        <div hidden={page !== t.id} key={t.id}>
+          <Editor
+            {...{ t, me, courses, start, nav, personal }}
+            active={page === t.id}
+            close={() => {
+              open((old) => old.filter((x) => x !== t));
+              nav("home");
+            }}
+          />
+        </div>
+      ))}
     </div>
   );
+  function move(i, status) {
+    run(async () => {
+      if (tabs.some((t) => t.id === i.id))
+        throw Error("Close the open editor before moving this material.");
+      await post("materials/" + i.id, { rev: i.rev, status }, "PATCH");
+      await load();
+    });
+  }
 }

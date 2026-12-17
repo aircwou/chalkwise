@@ -5,7 +5,7 @@ import AppShell from "@/components/AppShell";
 export const metadata = {
   title: "Chalkwise — calm, simple help for professors",
   description:
-    "Redesign assignments, build rubrics, write a class AI policy and prepare engaging classes in minutes. Made for university professors.",
+    "Design assignments, create rubrics and review assessments in one private faculty workspace.",
 };
 
 export const viewport = {

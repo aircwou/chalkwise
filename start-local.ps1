@@ -4,7 +4,8 @@ $repoRoot = $PSScriptRoot
 $webDir = Join-Path $repoRoot "web"
 $apiDir = Join-Path $repoRoot "api"
 $envFile = Join-Path $webDir ".env.local"
-$pythonExe = Join-Path $repoRoot "cw\Scripts\python.exe"
+$pythonExe = Join-Path $repoRoot ".venv\Scripts\python.exe"
+if (-not (Test-Path -LiteralPath $pythonExe)) { $pythonExe = Join-Path $repoRoot "cw\Scripts\python.exe" }
 $nextCli = Join-Path $webDir "node_modules\next\dist\bin\next"
 
 foreach ($requiredPath in @($envFile, $pythonExe, $nextCli)) {
@@ -20,7 +21,7 @@ if (-not $nodeCommand) {
 
 & $pythonExe -c "import dotenv, uvicorn" 2>$null
 if ($LASTEXITCODE -ne 0) {
-    throw "The Python environment is missing dependencies. Install them with: .\cw\Scripts\python.exe -m pip install -r .\requirements.txt"
+    throw "The Python environment is missing dependencies. Install them with: .\.venv\Scripts\python.exe -m pip install -r .\requirements.txt"
 }
 
 $shellCommand = Get-Command "powershell.exe" -ErrorAction SilentlyContinue

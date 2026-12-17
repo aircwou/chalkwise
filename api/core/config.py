@@ -34,6 +34,7 @@ def env_float(name: str, default: float) -> float:
 
 # ---- AI providers -----------------------------------------------------------
 
+
 def gemini_server_key() -> str:
     return env("GEMINI_API_KEY")
 
@@ -68,6 +69,7 @@ def per_call_timeout_seconds() -> float:
 
 # ---- Supabase -----------------------------------------------------------------
 
+
 def supabase_url() -> str:
     return (env("SUPABASE_URL") or env("NEXT_PUBLIC_SUPABASE_URL")).rstrip("/")
 
@@ -86,11 +88,6 @@ def supabase_configured() -> bool:
 
 
 # ---- Limits -------------------------------------------------------------------
-
-def daily_generation_limit() -> int:
-    # Per professor, per day, when the shared (server) keys are used.
-    # Professors who add their own free key in Settings are not limited.
-    return env_int("DAILY_GENERATION_LIMIT", 25)
 
 
 def max_upload_bytes() -> int:

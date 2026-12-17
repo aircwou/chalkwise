@@ -6,7 +6,10 @@ import Icon from "./Icons";
 
 const MAX_MB = 4;
 
-export default function FileUpload({ onText, label = "Upload a Word or PDF file" }) {
+export default function FileUpload({
+  onText,
+  label = "Upload a Word or PDF file",
+}) {
   const inputRef = useRef(null);
   const statusId = useId();
   const [busy, setBusy] = useState(false);
@@ -17,7 +20,10 @@ export default function FileUpload({ onText, label = "Upload a Word or PDF file"
     event.target.value = "";
     if (!file) return;
     if (file.size > MAX_MB * 1024 * 1024) {
-      setMessage({ tone: "error", text: `That file is larger than ${MAX_MB} MB. Please copy and paste the text instead.` });
+      setMessage({
+        tone: "error",
+        text: `That file is larger than ${MAX_MB} MB. Please copy and paste the text instead.`,
+      });
       return;
     }
     setBusy(true);
@@ -25,13 +31,20 @@ export default function FileUpload({ onText, label = "Upload a Word or PDF file"
     try {
       const form = new FormData();
       form.append("file", file);
-      const data = await api("/api/extract-text", { method: "POST", formData: form, timeoutMs: 45000 });
+      const data = await api("/api/extract-text", {
+        method: "POST",
+        formData: form,
+        timeoutMs: 45000,
+      });
       onText(data.text);
       setMessage({
         tone: "ok",
-        text: data.truncated
-          ? `Added the text from “${file.name}”. It was long, so we kept the first part.`
-          : `Added the text from “${file.name}”. You can edit it below.`,
+        text:
+          (data.warnings || []).join(" ") +
+          " " +
+          (data.truncated
+            ? `Added the text from “${file.name}”. It was long, so we kept the first part.`
+            : `Added the text from “${file.name}”. You can edit it below.`),
       });
     } catch (error) {
       setMessage({ tone: "error", text: error.message });
