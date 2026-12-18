@@ -20,9 +20,17 @@ for (const width of [390, 1440]) {
           const box = el.getBoundingClientRect();
           if (box.width && (box.right > limit + 1 || box.left < -1)) out.push(el.tagName + " " + (el.textContent || "").slice(0, 30));
         }
-        return { scroll: document.documentElement.scrollWidth, out: out.slice(0, 5) };
+        // Text cut off by its own box (overflow hidden/clip or an ellipsis) would also pass the viewport test.
+        const clipped = Array.from(document.querySelectorAll("body *")).filter((el) => {
+          if (!el.checkVisibility() || !el.textContent.trim()) return false;
+          const s = getComputedStyle(el);
+          const cuts = /hidden|clip/.test(s.overflowX) || s.textOverflow === "ellipsis";
+          return cuts && el.scrollWidth > el.clientWidth + 1;
+        }).map((el) => el.tagName + " " + el.textContent.slice(0, 30));
+        return { scroll: document.documentElement.scrollWidth, out: out.slice(0, 5), clipped: clipped.slice(0, 5) };
       }, width);
-      expect(bad, `${name} @${width}`).toEqual({ scroll: width, out: [] });
+      expect(bad, `${name} @${width}`).toEqual({ scroll: width, out: [], clipped: [] });
+      await page.screenshot({ path: `test-results/stress-${name}-${width}.png`, fullPage: true });
     };
     const button = (n) => page.getByRole("button", { name: n, exact: true });
 
@@ -75,5 +83,34 @@ for (const width of [390, 1440]) {
     await button("Preview").click();
     await page.getByRole("region").waitFor();
     await fits("preview");
+  });
+}
+
+for (const width of [390, 1440]) {
+  test(`slow and failed generation keep the layout at ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+    page.setDefaultTimeout(10000);
+    await page.route("https://**", (r) => r.abort());
+    await open(page);
+    const button = (n) => page.getByRole("button", { name: n, exact: true });
+    const limit = () => page.evaluate(() => document.documentElement.scrollWidth);
+    let fail = false;
+    await page.route("**/api/generate", async (r) => {
+      await new Promise((done) => setTimeout(done, 1500));
+      if (fail) return r.fulfill({ status: 503, json: { error: `Generation failed. ${SENTENCE}${WORD}` } });
+      return r.fulfill({ json: { title: "Brief", sections: [{ id: "brief", kind: "text", title: "Brief", content: "A brief" }] } });
+    });
+    await page.goto("/tool/assignment");
+    await page.getByLabel("Assignment brief or learning goal").fill("Compare two primary sources.");
+    await button("Redesign assignment").click();
+    await expect(page.getByText(/Working · \d+s/).first()).toBeVisible();
+    expect(await limit(), "busy").toBeLessThanOrEqual(width);
+    await page.screenshot({ path: `test-results/stress-busy-${width}.png`, fullPage: true });
+    await button("Create rubric").waitFor({ timeout: 10000 });
+    fail = true;
+    await button("Create rubric").click();
+    await page.getByRole("alert").filter({ hasText: /Generation failed/ }).first().waitFor();
+    expect(await limit(), "error").toBeLessThanOrEqual(width);
+    await page.screenshot({ path: `test-results/stress-error-${width}.png`, fullPage: true });
   });
 }

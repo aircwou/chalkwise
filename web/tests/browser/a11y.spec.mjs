@@ -23,6 +23,10 @@ for (const width of [390, 1440]) {
     await page.goto("/");
     await page.getByLabel("Your email address").waitFor();
     await scan("sign-in");
+    await page.getByLabel("Your email address").fill("not-an-email");
+    await button("Send sign-in email").click();
+    await page.getByRole("alert").first().waitFor();
+    await scan("sign-in-error");
     await page.route("https://privacy-test.supabase.co/auth/v1/otp**", (r) => r.fulfill({ json: {} }));
     await page.getByLabel("Your email address").fill("professor@example.invalid");
     await button("Send sign-in email").click();
@@ -46,6 +50,10 @@ for (const width of [390, 1440]) {
     await page.goto("/tool/rubric");
     await page.getByText("Edit manually", { exact: true }).waitFor();
     await scan("rubric-start");
+    await page.goto("/#review");
+    await page.reload();
+    await page.getByText("Edit manually", { exact: true }).waitFor();
+    await scan("review-start");
     await page.goto("/tool/assignment");
     await page.getByLabel("Assignment brief or learning goal").fill("Compare two primary sources.");
     await scan("assignment");
