@@ -8,16 +8,16 @@ export function Logo() {
   return (
     <span className="flex items-center gap-2">
       <svg viewBox="0 0 64 64" className="h-9 w-9" aria-hidden="true">
-        <rect width="64" height="64" rx="14" fill="#faf7f2" />
+        <rect width="64" height="64" rx="14" fill="var(--color-paper)" />
         <path
           d="M14 44 L30 20 L36 28 L42 22 L50 44"
           fill="none"
-          stroke="#1b2a4a"
+          stroke="var(--color-forest)"
           strokeWidth="5"
           strokeLinecap="round"
           strokeLinejoin="round"
         />
-        <circle cx="46" cy="16" r="4" fill="#b7791f" />
+        <circle cx="46" cy="16" r="4" fill="var(--color-ochre)" />
       </svg>
       <span className="font-serif text-2xl font-bold tracking-tight">
         Chalkwise
@@ -28,11 +28,12 @@ export function Logo() {
 
 function SetupNeeded() {
   return (
-    <div className="card mx-auto max-w-2xl p-8">
-      <h1 className="text-3xl font-bold">Almost ready</h1>
+    <div className="entry-sheet">
+      <h1 className="text-3xl font-bold">Workspace setup</h1>
       <p className="mt-4">
-        Chalkwise is installed, but the sign-in service isn't connected yet. The
-        person setting up Chalkwise should follow the setup guide and add the
+        Sign-in is waiting for configuration.</p>
+      <h2 className="mt-6 text-section">Administrator setup</h2>
+      <p>Follow the setup guide and add the
         Supabase settings (<code>NEXT_PUBLIC_SUPABASE_URL</code> and{" "}
         <code>NEXT_PUBLIC_SUPABASE_ANON_KEY</code>), then redeploy.
       </p>
@@ -56,7 +57,7 @@ export default function AppShell({ children }) {
 
   return (
     <div className="flex min-h-screen flex-col">
-      <header className="no-print bg-navy text-white">
+      <header className="no-print bg-forest text-card">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <Logo />
           {user && (
@@ -88,7 +89,7 @@ export default function AppShell({ children }) {
         {content}
       </main>
 
-      <footer className="no-print border-t border-line bg-white/60">
+      <footer className="no-print border-t border-line bg-card">
         <div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-6 text-sm text-muted sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <p className="flex items-center gap-2">
             <Icon name="lock" className="h-4 w-4" />

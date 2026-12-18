@@ -895,9 +895,9 @@ export default function Editor({
                             }
                           </strong>
                           <div className="grid justify-items-start gap-2">
-                          <h3 className="font-serif text-section">{f.message}</h3>
-                          {f.quote && <blockquote>{f.quote}</blockquote>}
-                          
+                            <h3 className="font-serif text-section">{f.message}</h3>
+                            {f.quote && <blockquote>{f.quote}</blockquote>}
+
                             <Button onClick={() => locate(f.field, f.quote)}>
                               Show source
                             </Button>
@@ -923,22 +923,22 @@ export default function Editor({
                                 </Button>
                               )}
                             <div className="flex flex-wrap items-center gap-2">
-                            {!approved &&
-                              ["faculty", "suggestion"].includes(f.kind) &&
-                              ["Accept", "Dismiss"].map((x) => (
-                                <Button
-                                  key={x}
-                                  primary={x === "Accept"}
-                                  onClick={() =>
-                                    run(() =>
-                                      decide({ ...review.decisions, [i]: x }),
-                                    )
-                                  }
-                                >
-                                  {x}
-                                </Button>
-                              ))}{" "}
-                            {review.decisions[i] && <span>Decision · {review.decisions[i]}</span>}
+                              {!approved &&
+                                ["faculty", "suggestion"].includes(f.kind) &&
+                                ["Accept", "Dismiss"].map((x) => (
+                                  <Button
+                                    key={x}
+                                    primary={x === "Accept"}
+                                    onClick={() =>
+                                      run(() =>
+                                        decide({ ...review.decisions, [i]: x }),
+                                      )
+                                    }
+                                  >
+                                    {x}
+                                  </Button>
+                                ))}{" "}
+                              {review.decisions[i] && <span>Decision · {review.decisions[i]}</span>}
                             </div>
                           </div>
                         </div>

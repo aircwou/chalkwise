@@ -2,27 +2,7 @@
 
 import { useState } from "react";
 import { getSupabase, GOOGLE_SIGN_IN_ENABLED } from "@/lib/supabase";
-import Icon from "./Icons";
 import Notice from "./Notice";
-
-const FEATURES = [
-  [
-    "scroll",
-    "Design an assignment",
-    "Start with a learning goal or revise an existing brief.",
-  ],
-  [
-    "table",
-    "Create a rubric",
-    "Edit criteria and check the total as you work.",
-  ],
-  ["shield", "Review an assessment", "Find issues and decide what to change."],
-  [
-    "lightbulb",
-    "Preview and share",
-    "Check the student copy before exporting.",
-  ],
-];
 
 export default function SignIn() {
   const [email, setEmail] = useState("");
@@ -95,43 +75,19 @@ export default function SignIn() {
   }
 
   return (
-    <div className="grid items-start gap-10 lg:grid-cols-2">
-      <section aria-labelledby="welcome-title" className="pt-2">
-        <h1 id="welcome-title" className="text-4xl font-bold sm:text-5xl">
-          Teaching help that feels calm and simple.
-        </h1>
-        <p className="mt-5 text-lg text-muted">
-          Chalkwise is made for busy professors. Pick a task, paste your course
-          information, press one button, and copy or download the result. No
-          technical knowledge needed.
-        </p>
-        <ul className="mt-8 grid gap-4 sm:grid-cols-2">
-          {FEATURES.map(([icon, title, text]) => (
-            <li key={title} className="flex gap-3">
-              <span className="mt-1 rounded-xl bg-navy-soft p-2 text-navy">
-                <Icon name={icon} />
-              </span>
-              <span>
-                <span className="block font-bold text-navy">{title}</span>
-                <span className="text-muted">{text}</span>
-              </span>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <section aria-labelledby="signin-title" className="card p-6 sm:p-8">
+    <div className="entry-sheet">
+      <section aria-labelledby="signin-title">
         {stage === "email" ? (
           <>
-            <h2 id="signin-title" className="text-2xl font-bold">
+            <h1 id="signin-title" className="text-title font-semibold">
               Sign in to Chalkwise
-            </h2>
+            </h1>
             <p className="mt-2 text-muted">
               Use your existing account or an email approved by your
               institution.
             </p>
             <form onSubmit={sendLink} className="mt-6 space-y-4" noValidate>
-              <div>
+              <div className="reading-field">
                 <label htmlFor="email" className="field-label">
                   Your email address
                 </label>
@@ -150,7 +106,7 @@ export default function SignIn() {
               {error ? <Notice tone="error">{error}</Notice> : null}
               <button
                 type="submit"
-                className="btn btn-primary btn-big w-full"
+                className="btn reading-button btn-primary w-full"
                 disabled={busy}
               >
                 {busy ? "Sending…" : "Send sign-in email"}
@@ -177,15 +133,15 @@ export default function SignIn() {
           </>
         ) : (
           <>
-            <h2 id="signin-title" className="text-2xl font-bold">
+            <h1 id="signin-title" className="text-title font-semibold">
               Check your email
-            </h2>
+            </h1>
             <p className="mt-3" role="status">
               We sent an email to <strong>{email.trim()}</strong>. If it
               contains a sign-in link, click it to continue.
             </p>
             <details className="mt-4">
-              <summary className="cursor-pointer font-semibold text-navy">
+              <summary className="min-h-target cursor-pointer font-semibold text-navy">
                 My email includes a sign-in code
               </summary>
               <form onSubmit={verifyCode} className="mt-5 space-y-4" noValidate>
@@ -206,7 +162,7 @@ export default function SignIn() {
                 {error ? <Notice tone="error">{error}</Notice> : null}
                 <button
                   type="submit"
-                  className="btn btn-primary btn-big w-full"
+                  className="btn reading-button btn-primary w-full"
                   disabled={busy}
                 >
                   {busy ? "Checking…" : "Sign in with this code"}

@@ -90,7 +90,7 @@ export default function Page() {
       if (hash) history.replaceState(null, "", "/");
     });
   }, []);
-  if (!me) return <p role="alert">{error || "Opening workspace…"}</p>;
+  if (!me) return <p className="entry-sheet" role={error ? "alert" : "status"}>{error || "Opening workspace…"}</p>;
   if (me.role === "admin") return <Admin me={me} />;
   const home = page === "home";
   return (
@@ -204,27 +204,30 @@ export default function Page() {
         </section>
       )}
       {page === "account" && (
-        <article>
+        <article className="reading-sheet">
           <h1>Account settings</h1>
-          <Group
-            data={me.profile}
-            set={(profile) => account({ ...me, profile })}
-            fields={{
-              name: ["Display name"],
-              preferences: ["Teaching preferences", 4],
-            }}
-          />
-          <Button
-            primary
-            onClick={() =>
-              run(async () => {
-                await post("me", me.profile, "PATCH");
-                warn("Preferences saved.");
-              })
-            }
-          >
-            Save preferences
-          </Button>
+          <section className="grid gap-4 justify-items-stretch">
+            <h2>Teaching profile</h2>
+            <Group
+              data={me.profile}
+              set={(profile) => account({ ...me, profile })}
+              fields={{
+                name: ["Display name"],
+                preferences: ["Teaching preferences", 4],
+              }}
+            />
+            <Button
+              primary
+              onClick={() =>
+                run(async () => {
+                  await post("me", me.profile, "PATCH");
+                  warn("Preferences saved.");
+                })
+              }
+            >
+              Save preferences
+            </Button>
+          </section>
           {me.policy.personal && (
             <details>
               <summary>Personal key for this tab</summary>
@@ -263,6 +266,10 @@ export default function Page() {
               >
                 Export my data
               </Button>
+            </div>
+            <div className="consequence-panel">
+              <h3>Account deletion</h3>
+              <p>Your institution’s retention rules apply to deletion requests.</p>
               <Button
                 onClick={() =>
                   confirm(
