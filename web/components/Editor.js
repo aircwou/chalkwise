@@ -552,7 +552,7 @@ export default function Editor({
     </details>
   );
   return (
-    <div ref={root}>
+    <div ref={root} className="editor-workspace">
       {buttons}
       {message && (
         <p role="alert" className="no-print">
@@ -631,7 +631,7 @@ export default function Editor({
             )}
           </details>
           {stage === "start" ? (
-            <article>
+            <article className="reading-sheet">
               <h1>
                 {
                   {
@@ -752,6 +752,7 @@ export default function Editor({
             </article>
           ) : (
             <>
+              <h1>{data.title || "Untitled assessment"}</h1>
               <Field
                 name="Title"
                 value={data.title}
@@ -880,9 +881,10 @@ export default function Editor({
                     <p role="alert">Outdated review. Run checks again.</p>
                   ) : (
                     <>
+                      {!review.findings.length && <p>No findings for this revision.</p>}
                       {review.findings.map((f, i) => (
-                        <div className="finding" key={i}>
-                          <strong>
+                        <div className="finding-example my-4" key={i}>
+                          <strong className={({ missing: "text-muted", faculty: "text-ochre", suggestion: "text-forest", error: "text-bad" })[f.kind]}>
                             {
                               {
                                 missing: "Not checked",
@@ -891,14 +893,15 @@ export default function Editor({
                                 error: "Blocking error",
                               }[f.kind]
                             }
-                          </strong>{" "}
-                          · {f.message}
+                          </strong>
+                          <div className="grid justify-items-start gap-2">
+                          <h3 className="font-serif text-section">{f.message}</h3>
                           {f.quote && <blockquote>{f.quote}</blockquote>}
-                          <p>{f.fix}</p>
-                          <div className="actions">
+                          
                             <Button onClick={() => locate(f.field, f.quote)}>
                               Show source
                             </Button>
+                            {f.fix && <p><strong>Suggested fix</strong><br />{f.fix}</p>}
                             {f.fix &&
                               f.quote &&
                               sections.some(
@@ -919,11 +922,13 @@ export default function Editor({
                                   Apply suggested wording
                                 </Button>
                               )}
+                            <div className="flex flex-wrap items-center gap-2">
                             {!approved &&
                               ["faculty", "suggestion"].includes(f.kind) &&
                               ["Accept", "Dismiss"].map((x) => (
                                 <Button
                                   key={x}
+                                  primary={x === "Accept"}
                                   onClick={() =>
                                     run(() =>
                                       decide({ ...review.decisions, [i]: x }),
@@ -933,7 +938,8 @@ export default function Editor({
                                   {x}
                                 </Button>
                               ))}{" "}
-                            {review.decisions[i]}
+                            {review.decisions[i] && <span>Decision · {review.decisions[i]}</span>}
+                            </div>
                           </div>
                         </div>
                       ))}

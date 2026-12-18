@@ -44,3 +44,7 @@ WCAG relative luminance ratios for every distinct palette pair. Bold values fall
 |bad-soft|**1.08**|**1.16**|12.70|6.24|7.48|10.29|**1.01**|5.25|**1.00**|6.62||||
 |line|**1.47**|**1.58**|9.33|4.58|5.50|7.56|**1.37**|**3.86**|**1.36**|4.86|**1.36**|||
 |edge|**4.13**|**4.46**|**3.31**|**1.63**|**1.95**|**2.68**|**3.86**|**1.37**|**3.83**|**1.73**|**3.83**|**2.81**||
+
+## Workspace layouts
+
+Use ruled lists for documents, metadata with explicit labels, and native disclosures for maintenance. Place a section heading above related fields. Use a bounded reading sheet for documents and a separate toolbar for their controls. For consequential actions use a labeled section with a written consequence and a blocking-color rule. Quiet actions use underlined forest text on paper or white and the standard touch target. Use the keyboard reading order for the visual order.

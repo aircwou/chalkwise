@@ -97,6 +97,7 @@ export async function open(page, admin = false) {
         decisions: {},
         findings: [
           { kind: "error", field: "rubric", message: "Add 20 points." },
+          { kind: "faculty", field: "brief", message: "Specify the evidence students should use.", quote: "A student brief", fix: "Compare two accounts and cite one passage from each." },
         ],
       });
     if (path.startsWith("/api/materials")) {

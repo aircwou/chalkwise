@@ -557,3 +557,8 @@ textarea.input {
 [data-sample="Pressed"] .btn { box-shadow: inset 0 0 0 1px currentColor; }
 [data-sample="Focus"] :is(.btn,.input) { outline: 3px solid var(--color-ochre); outline-offset: 2px; }
 [data-sample="Hover"] .input { border-color: var(--color-forest); }
+
+.studio .reading-sheet { max-width: var(--container-reading); margin-inline: auto; }
+.studio .reading-sheet > .reading-field { margin-block: calc(4 * var(--spacing)); }
+.studio .finding-example blockquote { border-inline-start: 2px solid var(--color-line); padding-inline-start: calc(4 * var(--spacing)); }
+.studio [role=alert] { background: var(--color-ochre-soft); border-color: var(--color-ochre); color: var(--color-ink); }

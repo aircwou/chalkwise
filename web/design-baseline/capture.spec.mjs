@@ -7,8 +7,9 @@ for (const width of [390, 1440]) {
     page.setDefaultTimeout(10000);
     const snap = async (name) => {
       await page.evaluate(() => document.fonts.ready);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth), name).toBeLessThanOrEqual(width);
       await page.screenshot({
-        path: `design-baseline/${process.env.CW_PREVIEW ? "preview" : "before"}/${width}/${name}.png`,
+        path: `design-baseline/${process.env.CW_PREVIEW ? "preview" : "after"}/${width}/${name}.png`,
         fullPage: true,
         style: "nextjs-portal { display:none !important }",
       });
