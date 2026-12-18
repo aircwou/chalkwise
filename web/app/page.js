@@ -90,7 +90,7 @@ export default function Page() {
       if (hash) history.replaceState(null, "", "/");
     });
   }, []);
-  if (!me) return <p className="entry-sheet" role={error ? "alert" : "status"}>{error || "Opening workspace…"}</p>;
+  if (!me) return <p className="entry-sheet entry-flush" role={error ? "alert" : "status"}>{error || "Opening workspace…"}</p>;
   if (me.role === "admin") return <Admin me={me} />;
   const home = page === "home";
   return (

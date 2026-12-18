@@ -593,6 +593,8 @@ textarea.input {
 }
 
 .entry-sheet { max-width: var(--container-reading); margin: calc(6 * var(--spacing)) auto; border-top: 2px solid var(--color-forest); padding: calc(6 * var(--spacing)); background: var(--color-card); }
+/* The loading sheet sits where the workspace will start, so the page does not jump when it arrives. */
+.entry-flush { margin-top: 0; }
 .entry-sheet :is(button,summary,a,input),.studio summary { min-height: var(--spacing-target); }
 .entry-sheet summary { align-content: center; }
 .btn:disabled { opacity: 1; color: var(--color-muted); background: var(--color-wash); }
