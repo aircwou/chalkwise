@@ -97,3 +97,17 @@ BASE = a025724 (parent of 98e28fa, the first commit that adds `web/design-baseli
 - A grep of every changed line in `web/app` and `web/components` for supabase, session, signIn, verifyOtp, role, redirect, router, fetch and /api found only `role="status"` and `role="alert"` attributes in `app/page.js` and `Admin.js`. No auth logic changed.
 
 Decision: the run stops here because an auth-related file changed. Waiting for the user to confirm that the SignIn.js change is acceptable.
+
+## Phase 4 results (steps 1 to 12)
+
+- Step 1: `npm --prefix web ci` and `playwright install chromium` fixed the environment; the production build passes. Node 24 and Python 3.12 differ from AGENTS.md. No `.venv` was created, so the Python tests were not run.
+- Step 2: the user confirmed that the markup-only `SignIn.js` change is fine.
+- Step 3: no test file changed between BASE and HEAD, so no assertion was removed or weakened.
+- Step 4: `/design-preview` calls `notFound()` when `NODE_ENV` is production; the client page moved to `Preview.js`. Verified 404 with `next start`; the axe scan still loads it in development.
+- Step 5: `Dialog.js` had no importer and was deleted; the build passes.
+- Step 6: no Docker or PostgreSQL, so the database tests were not run (flows listed in redesign-summary.md).
+- Step 7: added `@axe-core/playwright` as a dev dependency. `a11y.spec.mjs` scans 27 states at 390 and 1440 with WCAG 2.0, 2.1 and 2.2 A/AA tags. No violations. Setup is not covered because it needs an unconfigured Supabase server.
+- Step 8: `stress.spec.mjs` uses a 136-character unbroken word plus very long sentences in course, material, rubric, finding and preview content. No overflow, so no CSS change.
+- Step 9: `settings.spec.mjs` covers keyboard-only sign-in, review and accept, reduced motion, and 200% and 400% zoom reflow. All pass.
+- Step 10: JS +6 KB gzip (+2%), CSS +1.5 KB gzip, fonts +80 KB woff2. Sign-in Lighthouse: performance 91 vs 90, accessibility 100, best practices 100, CLS 0 vs 0.143. Measured CLS on signed-in Home and the editor with synthetic data. The 390px editor shows about 0.1 on both BASE and HEAD, so it is not a redesign regression.
+- Step 11: 6 unit tests pass. Playwright: 14 pass, 0 fail, 3 skip (database).
