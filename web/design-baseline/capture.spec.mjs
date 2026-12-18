@@ -47,6 +47,7 @@ for (const width of [390, 1440]) {
       await page.getByRole("heading", { name: heading, exact: true }).waitFor();
       await snap(heading.toLowerCase().replace(" ", "-"));
       if (heading === "Courses") {
+        await page.getByText("Manage course", { exact: true }).click();
         await button("Edit").click();
         await page.getByLabel("Course name").waitFor();
         await snap("course-editor");

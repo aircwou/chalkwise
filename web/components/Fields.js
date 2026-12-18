@@ -135,21 +135,26 @@ export function Courses({ courses, refresh, start, run }) {
       <h1>Courses</h1>
       {!c ? (
         <>
-          <Button primary onClick={() => edit({ data: {} })}>
+          <Button onClick={() => edit({ data: {} })}>
             New course
           </Button>
+          {!courses.length && <p className="my-6">Create a course to keep its outcomes and assessments together.</p>}
           {courses.map((x) => (
-            <article key={x.id}>
+            <article key={x.id} className="course-sheet">
               <h2>
                 {label(x)} {x.archived ? " · Archived" : ""}
               </h2>
               <p>{x.dependencies} linked materials</p>
               <div className="actions">
                 {!x.archived && (
-                  <Button onClick={() => start("assignment", x.id)}>
+                  <Button primary onClick={() => start("assignment", x.id)}>
                     Design an assignment
                   </Button>
                 )}
+                </div>
+              <details>
+                <summary>Manage course</summary>
+                <div className="actions">
                 <Button onClick={() => edit(x)}>Edit</Button>
                 <Button onClick={() => run(() => duplicate(x))}>
                   New semester
@@ -181,12 +186,14 @@ export function Courses({ courses, refresh, start, run }) {
                 >
                   Detach and delete
                 </Button>
-              </div>
+                </div>
+              </details>
             </article>
           ))}
         </>
       ) : (
-        <article>
+        <article className="reading-sheet">
+          <h2>{c.id ? "Edit course" : "New course"}</h2>
           <Group
             data={data}
             set={set}

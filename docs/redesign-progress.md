@@ -14,3 +14,8 @@ Done. Audience filtering tests passed; both preview widths fit.
 
 A ruled list exposes title, course, status, and date. Archive and Trash are quiet actions. The original open and lifecycle handlers are intact.
 Done. Synthetic material list verified at both widths; regression suites passed.
+
+## Courses
+
+Lead each course with its teaching action and place editing, semester setup, archiving, and deletion in Manage course. Updated the course capture to expand the disclosure.
+Done. Manage course opens with keyboard or pointer. Both width captures and regression checks passed.
