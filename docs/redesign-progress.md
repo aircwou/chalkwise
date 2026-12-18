@@ -4,3 +4,8 @@
 
 Implemented the reading sheet and separated evidence, wording, and decisions. Accept is primary. Existing review availability and revision approval rules are preserved. Verification in progress.
 Done. Both widths fit the viewport. Unit and browser regressions passed; database-dependent cases skipped throughout unless configured.
+
+## Rubric and previews
+
+Grouped scoring rules and criterion descriptors. The preview puts audience and export controls outside the reading sheet. Kept export filtering intact.
+Done. Audience filtering tests passed; both preview widths fit.

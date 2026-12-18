@@ -20,11 +20,12 @@ export function Rubric({ r, set, outcomes }) {
     set({ ...r, criteria: a });
   };
   return (
-    <div id="rubric">
+    <div id="rubric" className="rubric-editor">
       <h2>Rubric</h2>
       <p role="status" className="allocation">
         {total(r)} {ranges(r)}
       </p>
+      <h3 className="font-semibold">Scoring rules</h3>
       <Group
         data={r}
         set={(v) =>
@@ -59,10 +60,12 @@ export function Rubric({ r, set, outcomes }) {
           />
         ))}
       </details>
+      <h3 className="mt-6 text-section">Assessment criteria</h3>
+      {!r.criteria.length && <p>Add the first criterion to begin allocating marks.</p>}
       {r.criteria.map((row, i) => (
         <fieldset key={i}>
           <legend>Criterion {i + 1}</legend>
-          <div className="tiles">
+          <div className="criterion-fields">
             {fields.map((k, j) =>
               k === "outcome" && outcomes ? (
                 <Field
@@ -170,8 +173,8 @@ export function Preview({ data, approved, back, run }) {
   };
   const html = materialToHtml(m);
   return (
-    <article>
-      <div className="no-print">
+    <article className="audience-preview">
+      <div className="no-print preview-options">
         <h1>{staff ? "Instructor" : "Student"} preview</h1>
         <label>
           <input
@@ -222,11 +225,11 @@ export function Preview({ data, approved, back, run }) {
           tabIndex={0}
           role="region"
           aria-label="Export document"
-          className="cw-doc overflow-auto"
+          className="cw-doc overflow-auto preview-document"
           dangerouslySetInnerHTML={{ __html: html }}
         />
       ) : (
-        <p>No student sections. Switch to instructor copy.</p>
+        <p>{staff ? "This instructor copy has no sections to export." : "No student sections. Switch to instructor copy."}</p>
       )}
     </article>
   );
