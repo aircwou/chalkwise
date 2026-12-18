@@ -36,4 +36,5 @@ Use a short imperative commit subject, as in “Improve rubric generation and cl
 - Do not touch auth, Supabase, web/lib/api.js, or /api calls. UI only.
 - Keep component props, routes and data flow unchanged unless asked.
 - After each change: run the app, check the affected route with Playwright at 390px and 1440px, run existing tests.
-- Small, reviewable commits: one route or component group per commit.- Use [the approved design system](docs/design-system.md) as the source of truth for Chalkwise UI design.
+- Small, reviewable commits: one route or component group per commit.
+- Use [the approved design system](docs/design-system.md) as the source of truth for Chalkwise UI design.

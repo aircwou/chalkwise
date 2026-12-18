@@ -18,6 +18,20 @@ for (const width of [390, 1440]) {
       await page.route("**/api/**", () => { throw Error("Unexpected API request"); });
       await page.goto("/design-preview");
       await expect(page.getByRole("heading", { name: "Faculty Reading Room" })).toBeVisible();
+      await button("Show source").click();
+      await expect(page.getByText("Assignment brief · paragraph 2")).toBeVisible();
+      await button("Show source").click();
+      await expect(page.getByText("Assignment brief · paragraph 2")).toBeHidden();
+      await expect(page.getByLabel("Title · Disabled")).toBeDisabled();
+      const layout = await page.evaluate(() => ({
+        width: document.documentElement.scrollWidth,
+        targets: Array.from(document.querySelectorAll("main button, main input, main select, main textarea")).every((control) => {
+          const box = control.getBoundingClientRect();
+          return box.width >= 44 && box.height >= 44;
+        }),
+      }));
+      expect(layout).toEqual({ width, targets: true });
+      await page.getByRole("heading", { name: "Faculty Reading Room" }).click();
       await snap("design-preview");
       return;
     }
@@ -73,4 +87,3 @@ for (const width of [390, 1440]) {
     }
   });
 }
-

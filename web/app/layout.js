@@ -1,4 +1,5 @@
 import "./globals.css";
+import WorkspaceFrame from "@/components/WorkspaceFrame";
 import localFont from "next/font/local";
 
 const serif = localFont({
@@ -13,8 +14,7 @@ const sans = localFont({
   variable: "--cw-sans",
   display: "swap",
 });
-import AuthProvider from "@/components/AuthProvider";
-import AppShell from "@/components/AppShell";
+
 
 export const metadata = {
   title: "Chalkwise — calm, simple help for professors",
@@ -34,9 +34,7 @@ export default function RootLayout({ children }) {
         <a href="#main" className="skip-link no-print">
           Skip to main content
         </a>
-        <AuthProvider>
-          <AppShell>{children}</AppShell>
-        </AuthProvider>
+        <WorkspaceFrame>{children}</WorkspaceFrame>
       </body>
     </html>
   );
