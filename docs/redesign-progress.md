@@ -24,3 +24,8 @@ Done. Manage course opens with keyboard or pointer. Both width captures and regr
 
 Open tabs and recent work precede new tasks in document and keyboard order. Removed numbered task tiles. Empty recent work leads directly to the available starting actions.
 Done. Authoring paths and both responsive captures passed.
+
+## Super Admin
+
+Separate navigation from the active section. Verification uses a focused reading sheet. Credentials and routing have separate sections. Immediate pause and changes affecting all users carry written consequences. Empty audit, credentials, and accounts have explicit messages.
+Done. Both widths and the existing metadata-only admin test passed.

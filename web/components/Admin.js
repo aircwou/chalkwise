@@ -84,10 +84,10 @@ export default function Admin({ me }) {
       <h1>Super Admin</h1>
       {error && <p role="alert">{error}</p>}
       {!me.verified ? (
-        <article>
+        <article className="reading-sheet">
           <h2>Verify with your authenticator</h2>
           {!factor ? (
-            <Button disabled={busy} onClick={() => run(enroll)}>
+            <Button primary disabled={busy} onClick={() => run(enroll)}>
               Set up or verify MFA
             </Button>
           ) : (
@@ -113,10 +113,10 @@ export default function Admin({ me }) {
           </p>
         </article>
       ) : !data ? (
-        <Button onClick={() => run(() => refresh())}>Reload portal</Button>
+        <div role="status">{busy ? "Loading administration…" : <Button onClick={() => run(() => refresh())}>Reload portal</Button>}</div>
       ) : (
-        <>
-          <nav className="actions">
+        <div className="admin-layout">
+          <nav className="admin-nav" aria-label="Administration">
             {["Overview", "Accounts", "Providers", "Controls", "Audit"].map(
               (k) => (
                 <Button key={k} primary={section === k} onClick={() => tab(k)}>
@@ -125,6 +125,8 @@ export default function Admin({ me }) {
               ),
             )}
           </nav>
+          <section className="min-w-0">
+          <h2>{section}</h2>
           {section === "Overview" && (
             <>
               <Field
@@ -188,6 +190,7 @@ export default function Admin({ me }) {
                 Send the sign-in link to the authorized address separately. No
                 email is sent here.
               </p>
+              {!data.accounts.length && <p>No accounts listed.</p>}
               {data.accounts.map((a) => (
                 <article key={a.id}>
                   {a.email} · {a.role} · {a.active ? "Active" : "Suspended"}{" "}
@@ -224,6 +227,7 @@ export default function Admin({ me }) {
           {section === "Providers" && (
             <article>
               <h2>Server credentials</h2>
+              {!data.credentials.length && <p>No server credentials configured.</p>}
               {data.credentials.map((c) => (
                 <p key={c.provider}>
                   {c.provider} · {c.enabled ? "••••" + c.suffix : "Disabled"}
@@ -266,8 +270,8 @@ export default function Admin({ me }) {
             <article>
               {section === "Providers" ? (
                 <>
-                  <h2>Routing and fallback</h2>Enter providers in order,
-                  separated by commas. Leave blank to block a feature.
+                  <h2>Routing and fallback</h2><p>Enter providers in order,
+                  separated by commas. Leave blank to block a feature.</p>
                   {Object.entries(s.routes).map(([k, v]) =>
                     list(k, v, (x) =>
                       set({ ...s, routes: { ...s.routes, [k]: x } }),
@@ -286,8 +290,10 @@ export default function Admin({ me }) {
                 </>
               ) : (
                 <>
+                  <section className="consequence-panel">
+                  <h3 className="text-section">Pause generation immediately</h3>
+                  <p>{data.settings.paused ? "Generation is paused." : "New generation requests will stop. Editing and export remain available."}</p>
                   <Button
-                    primary
                     disabled={busy || data.settings.paused}
                     onClick={() => {
                       const { version, ...old } = data.settings;
@@ -301,6 +307,8 @@ export default function Admin({ me }) {
                   >
                     Emergency pause
                   </Button>
+                  </section>
+                  <h3 className="text-section mt-6">Institution policy</h3>
                   {["paused", "personal", "drafts"].map((k) => (
                     <label key={k}>
                       <input
@@ -363,7 +371,7 @@ export default function Admin({ me }) {
                 Preview changes
               </Button>
               {preview && (
-                <article>
+                <article className="consequence-panel">
                   <h2>Changes for all users</h2>
                   {Object.entries(clean(s)).map(
                     ([k, v]) =>
@@ -404,6 +412,7 @@ export default function Admin({ me }) {
               </details>
             </article>
           )}
+          {section === "Audit" && !data.audit.length && <p>No audit events in this reporting period.</p>}
           {section === "Audit" &&
             data.audit.map((a) => (
               <article key={a.id}>
@@ -411,7 +420,8 @@ export default function Admin({ me }) {
                 {a.target} · {a.outcome}
               </article>
             ))}
-        </>
+          </section>
+        </div>
       )}
     </div>
   );
