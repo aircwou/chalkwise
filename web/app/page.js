@@ -164,11 +164,11 @@ export default function Page() {
       )}
       {(home || page === "materials") && (
         <>
-          {!items.length && <p>No matching materials yet.</p>}
+          {!items.length && <p>{home ? "Saved work will appear here." : "No matching materials. Try another title, course or status."}</p>}
           {items.slice(0, home ? 5 : items.length).map((i) => (
-            <article key={i.id} className="actions">
+            <article key={i.id} className="material-row">
               <button
-                className="grow text-left min-h-12"
+                className="material-open"
                 onClick={() =>
                   run(async () =>
                     start(
@@ -180,22 +180,23 @@ export default function Page() {
                 }
               >
                 <strong>{i.title}</strong>
-                <br />
-                {label(courses.find((x) => x.id === i.course))}{" "}
-                {i.legacy_course && " · Previously " + i.legacy_course} ·{" "}
-                {i.status} · {new Date(i.updated).toLocaleString()}{" "}
-                {i.stale && " · Recheck"}
+                <span className="text-muted">{label(courses.find((x) => x.id === i.course))}</span>
               </button>
+              <div className="material-meta">
+                <span>Status · {i.status}{i.stale && " · Recheck"}</span>
+                <span>Updated · {new Date(i.updated).toLocaleString()}</span>
+                {i.legacy_course && <span>Previously · {i.legacy_course}</span>}
+              </div>
               {!home && (
                 <>
                   {["trash", "archived"].includes(i.status) ? (
                     <Button onClick={() => move(i, "draft")}>Recover</Button>
                   ) : (
                     <>
-                      <Button onClick={() => move(i, "archived")}>
+                      <Button className="quiet-action" onClick={() => move(i, "archived")}>
                         Archive
                       </Button>
-                      <Button onClick={() => move(i, "trash")}>Trash</Button>
+                      <Button className="quiet-action" onClick={() => move(i, "trash")}>Trash</Button>
                     </>
                   )}
                 </>

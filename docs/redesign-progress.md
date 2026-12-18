@@ -9,3 +9,8 @@ Done. Both widths fit the viewport. Unit and browser regressions passed; databas
 
 Grouped scoring rules and criterion descriptors. The preview puts audience and export controls outside the reading sheet. Kept export filtering intact.
 Done. Audience filtering tests passed; both preview widths fit.
+
+## Materials
+
+A ruled list exposes title, course, status, and date. Archive and Trash are quiet actions. The original open and lifecycle handlers are intact.
+Done. Synthetic material list verified at both widths; regression suites passed.
