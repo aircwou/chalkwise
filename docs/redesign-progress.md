@@ -19,3 +19,8 @@ Done. Synthetic material list verified at both widths; regression suites passed.
 
 Lead each course with its teaching action and place editing, semester setup, archiving, and deletion in Manage course. Updated the course capture to expand the disclosure.
 Done. Manage course opens with keyboard or pointer. Both width captures and regression checks passed.
+
+## Home
+
+Open tabs and recent work precede new tasks in document and keyboard order. Removed numbered task tiles. Empty recent work leads directly to the available starting actions.
+Done. Authoring paths and both responsive captures passed.

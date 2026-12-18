@@ -105,25 +105,7 @@ export default function Page() {
       {error && <p role="alert">{error}</p>}
       {home && (
         <>
-          <h1>What are you working on?</h1>
-          <div className="tiles">
-            {Object.entries(actions).map(([k, name], i) => (
-              <button key={k} onClick={() => start(k)}>
-                <small>0{i + 1}</small>
-                <h2>{name} →</h2>
-                {
-                  [
-                    "Start with a goal or bring your own brief.",
-                    "Set criteria and check marks as you edit.",
-                    "Check instructions, scoring and shortcuts.",
-                  ][i]
-                }
-              </button>
-            ))}
-          </div>
-          <Button onClick={() => start("assignment", null, null, true)}>
-            Try a worked example
-          </Button>
+          <h1>Teaching workspace</h1>
           {!!tabs.length && (
             <>
               <h2>Open in this tab</h2>
@@ -209,6 +191,17 @@ export default function Page() {
             </Button>
           )}
         </>
+      )}
+      {home && (
+        <section className="mt-8 border-t border-line pt-4">
+          <h2>Start new work</h2>
+          <div className="grid justify-items-start gap-1">
+            {Object.entries(actions).map(([k, name]) => (
+              <Button key={k} className="quiet-action" onClick={() => start(k)}>{name}</Button>
+            ))}
+          </div>
+          <Button onClick={() => start("assignment", null, null, true)}>Try a worked example</Button>
+        </section>
       )}
       {page === "account" && (
         <article>
