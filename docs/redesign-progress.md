@@ -75,3 +75,25 @@ Each paired row uses the same filename at the same viewport width. Additional st
 | Student preview | [390px](../web/design-baseline/before/390/student-preview.png) | [390px](../web/design-baseline/after/390/student-preview.png) | [1440px](../web/design-baseline/before/1440/student-preview.png) | [1440px](../web/design-baseline/after/1440/student-preview.png) |
 | Workspace error | — | [390px](../web/design-baseline/after/390/workspace-error.png) | — | [1440px](../web/design-baseline/after/1440/workspace-error.png) |
 | Workspace loading | — | [390px](../web/design-baseline/after/390/workspace-loading.png) | — | [1440px](../web/design-baseline/after/1440/workspace-loading.png) |
+
+# Phase 4: cleanup, QA and polish
+
+## Step 1: environment check — BLOCKED (needs `npm ci`)
+
+- Node v24.19.0 (AGENTS.md asks for 22; `engines` allows >=20.9). Python 3.12.10 (AGENTS.md asks for 3.13).
+- `web/node_modules` is incomplete (35 entries). `npm run build` fails: `@fontsource-variable/source-sans-3` and `source-serif-4` font files cannot be resolved. Both are in package.json, so `npm --prefix web ci` should fix it.
+- No `.venv` at the repo root. No Playwright browsers in `%LOCALAPPDATA%\ms-playwright` (run `npx playwright install chromium`).
+- `web/.env.local` defines the Supabase, Google sign-in, provider and limit keys. Names only were checked.
+- No Docker and no `psql`, so the skipped database tests (step 6) cannot be run here.
+
+## Step 2: scope audit — STOPPED for confirmation
+
+BASE = a025724 (parent of 98e28fa, the first commit that adds `web/design-baseline`).
+
+- Outside `web/` and `docs/`: only `AGENTS.md` (added).
+- `web/lib/api.js`: empty diff.
+- No test files under `web/tests` or `tests/` changed, so step 3 has nothing to flag. Capture scripts live in `web/design-baseline/` (`capture.spec.mjs`, `fixture.mjs`, `playwright.config.mjs`).
+- Auth-related: `web/components/SignIn.js` changed. It imports `getSupabase`. The diff is markup and class names only: it removes the marketing `FEATURES` block and the `Icon` import, changes h2 to h1, and adds the `entry-sheet`, `reading-field`, `reading-button` and `min-h-target` classes. `sendLink`, `verifyCode`, form attributes and Supabase calls are untouched.
+- A grep of every changed line in `web/app` and `web/components` for supabase, session, signIn, verifyOtp, role, redirect, router, fetch and /api found only `role="status"` and `role="alert"` attributes in `app/page.js` and `Admin.js`. No auth logic changed.
+
+Decision: the run stops here because an auth-related file changed. Waiting for the user to confirm that the SignIn.js change is acceptable.
